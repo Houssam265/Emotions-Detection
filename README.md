@@ -14,6 +14,8 @@ ES SERRAR Achraf · ESSAMIT Taha · HARISS Houssam
 
 Le projet prédit une classe dominante parmi joie, colère, tristesse, peur, surprise, dégoût et neutre à partir d'un message court en anglais. La fusion et l’ensemble léger utilisent des scores calibrés sur une partie de la validation. Les trois modèles de référence conservent leurs scores bruts. Ces prédictions ne permettent pas de déduire l’état psychologique de l’auteur.
 
+[Lire le rapport complet (PDF)](docs/Rapport.pdf) · Les cinq modèles, les données supplémentaires, la calibration et le test externe.
+
 ## Démonstration
 
 - **Sans installation** — ouvrir [Demo_hors_ligne.html](Demo_hors_ligne.html) dans un navigateur récent. Le modèle linéaire est intégré en précision float32. Tous les calculs se font localement.
@@ -84,7 +86,6 @@ Mesures de la campagne locale sur CPU, avec la graine 42. Les fichiers CSV et JS
 
 Le BiLSTM est sélectionné sur la validation. BERT obtient le meilleur F1 macro observé sur le test. La différence varie selon la classe. Le F1 de BERT atteint 69,46 % pour la peur et 39,59 % pour le dégoût, celui du BiLSTM 60,20 % et 50,29 % respectivement.
 
-- [Rapport initial sur les trois modèles de référence (PDF)](docs/Rapport.pdf)
 - [Intervalles à 95 %](results/bootstrap.json) obtenus par 2 000 tirages avec remise des mêmes identifiants pour les trois modèles.
 - [Comparaison mesurée](results/comparaison.csv) et [statistiques du corpus](results/data.json).
 - `results/<modele>.json` fournit les paramètres, essais, métriques par classe et matrice de confusion. Les lignes représentent les annotations et les colonnes les prédictions, dans l'ordre indiqué par `src/data.py`.
@@ -122,7 +123,7 @@ python -m src.build
 
 Les réseaux utilisent la graine 42, la pondération inverse de la racine des effectifs et une patience de deux époques. Trois essais complémentaires du BiLSTM font varier un seul réglage, puis un quatrième combine ces modifications. Ces essais ne consultent pas le test. Les résultats peuvent varier selon la plateforme. En mode local, BERT met en cache les sorties des onze premiers blocs en float16 sous `data/bert11_*.npy`. Prévoir plusieurs Go libres. Les noms des caches dépendent des identifiants de jetons et de la révision de BERT.
 
-`python -m src.build` recalcule les graphiques, le rapport, la démo HTML et les archives depuis les expériences terminées. Le rapport est généré par `src/report.py`.
+`python -m src.report` régénère uniquement le rapport à partir des résultats disponibles. La commande `python -m src.build` recalcule également les graphiques, la démo HTML et les archives.
 
 ## Déploiement prévu
 

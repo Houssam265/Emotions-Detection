@@ -10,7 +10,7 @@ def predictions(name):
     return {r["id"]:(CLASSES.index(r["reference"]), CLASSES.index(r["prediction"])) for r in rows}
 
 
-def bootstrap(runs, repeats=2000):
+def bootstrap(runs, repeats=2000, *, save=True):
     """Un même tirage de commentaires est partagé par tous les modèles."""
     inputs = {name:predictions(name) for name in runs}
     ref = inputs["baseline"]
@@ -55,5 +55,6 @@ def bootstrap(runs, repeats=2000):
                         out[name]["by_class"][label][f"vs_{ref}_ci"] = np.quantile(
                             differences[:,i], [.025,.975]).tolist()
     filename = "bootstrap_all.json" if "robust" in scores else "bootstrap.json"
-    save_json(RESULTS / filename, {"repeats":repeats, "seed":42, "models":out})
+    if save:
+        save_json(RESULTS / filename, {"repeats":repeats, "seed":42, "models":out})
     return out
