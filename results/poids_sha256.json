@@ -7,5 +7,12 @@
   "models/bert/tokenizer_config.json": "42a16d6d6e24ee14d4b42a81e86cbc74a8c8e8565d770905c2b07c0798235570",
   "models/bert/vocab.txt": "eeaa9875b23b04b4c54ef759d03db9d1ba1554838f8fb26c5d96fa551df93d02",
   "models/bert_last.safetensors": "2909c2e101431ca43c14b595e3d25d33125229c999ad8b3cb30f1c536c9ce9b8",
-  "models/bilstm.pt": "f774f257e211550d0906ded378a27c5fdb81890aac9790002d646a4a1d8fa276"
+  "models/bilstm.pt": "f774f257e211550d0906ded378a27c5fdb81890aac9790002d646a4a1d8fa276",
+  "models/robust/config.json": "8ba4ab06fb487a77666da56bedc14960197a0db0538cb4618d6ef7eb48f36aa4",
+  "models/robust/context_137.pt": "0270e748f53d606a1eae0ef33eca0a5151c4d8b71c9cdd498c62663124227afa",
+  "models/robust/context_2026.pt": "2901685a3b885351c4d01121a0c6ac2895c2ad15b974d64614e3d1b22769a86f",
+  "models/robust/context_42.pt": "e6a3b435a59882651a71c26a013a09757001f7dc172c725ebe43c150554e1d85",
+  "models/robust/words_137.pt": "cb765982912f49c6533953314999dba7eb971c4e341e63806d6ce765ee8867df",
+  "models/robust/words_2026.pt": "f0c54c5d7e4a8d0fb55d0720b61646eb3569a35fbafa5f3320152d6117ac9fa9",
+  "models/robust/words_42.pt": "ae0c3460430e180b97e6037887977ae1cf69b7ee13c1533c3cbfe175b665378b"
 }

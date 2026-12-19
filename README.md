@@ -12,12 +12,12 @@ ENSA Tétouan · 3e année GI · Deep Learning 2026–2027 · Pr. Y. EL YOUNOUSS
 
 ES SERRAR Achraf · ESSAMIT Taha · HARISS Houssam
 
-Le projet prédit une classe dominante parmi joie, colère, tristesse, peur, surprise, dégoût et neutre à partir d'un message court en anglais. Les probabilités sont celles du classifieur. Elles ne sont pas calibrées et ne permettent pas de déduire l'état psychologique de l'auteur.
+Le projet prédit une classe dominante parmi joie, colère, tristesse, peur, surprise, dégoût et neutre à partir d'un message court en anglais. La fusion et l’ensemble léger utilisent des scores calibrés sur une partie de la validation. Les trois modèles de référence conservent leurs scores bruts. Ces prédictions ne permettent pas de déduire l’état psychologique de l’auteur.
 
 ## Démonstration
 
 - **Sans installation** — ouvrir [Demo_hors_ligne.html](Demo_hors_ligne.html) dans un navigateur récent. Le modèle linéaire est intégré en précision float32. Tous les calculs se font localement.
-- **Avec Gradio** — les poids TF-IDF et BiLSTM sont fournis dans `models/`. Pour activer BERT, la commande de restauration ci-dessous télécharge une fois le modèle public et y applique les couches ajustées du dépôt, sans nouvel entraînement. Le choix par défaut dépend du meilleur F1 macro de validation disponible.
+- **Avec Gradio** — les poids TF-IDF et BiLSTM sont fournis dans `models/`. L’ensemble léger fonctionne sans BERT. Pour activer la fusion et BERT, la commande de restauration ci-dessous télécharge une fois le modèle public et y applique les couches ajustées du dépôt, sans nouvel entraînement. Le choix par défaut dépend du meilleur F1 macro de validation disponible.
 
 ```powershell
 git clone https://github.com/Houssam265/Emotions-Detection.git
@@ -31,7 +31,48 @@ python app.py
 
 Sous Windows, si l'activation est désactivée, la commande directe est `.\.venv\Scripts\python.exe app.py`. Sous Linux, activer l'environnement avec `source .venv/bin/activate`. Python 3.12 ou 3.13 recommandé. Utiliser l'adresse locale affichée par Gradio. La démo refuse les textes vides, les symboles seuls et les entrées de plus de 1 000 caractères. Elle signale les troncatures des réseaux. La langue anglaise est attendue sans détection automatique.
 
-## Lire les résultats
+## Résultats de la version enrichie
+
+La fusion retenue sur la validation donne le même poids aux prédictions des trois BiLSTM réunis et à celles des trois classifieurs utilisant BERT. Le tableau couvre les **4 968 commentaires de test**, y compris les prédictions signalées comme incertaines.
+
+| Modèle | F1 macro | Exactitude | F1 peur (80 textes) | F1 dégoût (76 textes) |
+| --- | ---: | ---: | ---: | ---: |
+| BiLSTM initial | 59,23 % | 66,14 % | 60,20 % | 50,29 % |
+| BERT initial | 60,10 % | 67,23 % | **69,46 %** | 39,59 % |
+| Ensemble léger | 60,43 % | 67,09 % | 60,87 % | 50,00 % |
+| Fusion | **63,65 %** | **69,79 %** | 67,39 % | **52,90 %** |
+
+Par rapport au BERT initial, la fusion gagne 3,55 points de F1 macro. Les [2 000 tirages bootstrap appariés](results/bootstrap_all.json) donnent un intervalle à 95 % de +1,76 à +5,45 points pour cet écart. Le gain sur le dégoût est de 13,31 points (intervalle de +4,88 à +21,18). La baisse observée de 2,07 points pour la peur reste incertaine (intervalle de −9,14 à +5,31). Ces intervalles reflètent la variabilité des textes du test, sans mesurer celle d’un nouvel entraînement.
+
+Pour la fusion, la calibration réduit l’ECE de 4,41 % à 1,93 %. Au seuil de confiance de 70 %, **2 497 textes sur 4 968** sont retenus (50,26 %). L’exactitude sur ce sous-ensemble atteint 85,82 %. Sur les autres textes, l’application affiche une deuxième hypothèse. Le test externe sur six émotions donne un F1 macro de 63,69 % pour la fusion et 47,88 % pour le BiLSTM initial.
+
+L’effet des données supplémentaires reste difficile à isoler. À graine identique (42), sur les 3 298 textes de sélection, le F1 macro du BiLSTM passe de 60,28 % à 59,73 % avec ces données et celui du classifieur contextuel de 61,64 % à 61,25 %. Le gain global concerne la combinaison complète des modèles.
+
+## Données supplémentaires et fiabilité
+
+Les variantes enrichies apprennent sur **44 729 textes uniques** après normalisation. Les 4 946 textes de validation et les 4 968 textes de test officiels restent inchangés. Le contrôle des doublons ignore la casse, les espaces et la ponctuation. Les groupes contradictoires et les chevauchements avec les partitions réservées sont exclus du nouvel entraînement. Cela retire 720 lignes des 39 555 exemples initiaux.
+
+| Corpus d’entraînement | Total | Peur | Dégoût |
+| --- | ---: | ---: | ---: |
+| GoEmotions après filtrage | 38 835 | 535 | 493 |
+| MELD | 1 870 | 232 | 238 |
+| EmpatheticDialogues | 4 024 | 1 220 | 604 |
+| **Total** | **44 729** | **1 987** | **1 335** |
+
+Le fichier [src/corpus.py](src/corpus.py) décrit le regroupement des catégories et les plafonds par source. Seules les répliques de la partition d’entraînement de [MELD, Poria et al.](https://aclanthology.org/P19-1050/) sont utilisées. Pour [EmpatheticDialogues, Rashkin et al.](https://aclanthology.org/P19-1534/), une seule description de situation par dialogue est retenue. Les réponses de l’interlocuteur ne reçoivent pas l’émotion du narrateur. Les données brutes ne sont pas incluses dans le dépôt.
+
+Chaque famille de réseaux utilise trois graines (42, 137 et 2026). Le BiLSTM traite les mots et conserve les émoticônes courantes. La seconde famille agrège les représentations du onzième bloc de BERT par moyenne, maximum et attention apprise. Les exemples supplémentaires pèsent 0,50 pendant deux époques, puis 0,20, pour limiter l’effet du changement de domaine. Les deux entraînements témoins avec la graine 42 utilisent uniquement les 38 835 textes filtrés de GoEmotions.
+
+La validation est partagée par groupes de textes normalisés. Sur 3 298 exemples, le F1 macro détermine l’époque conservée pour chaque réseau. La fusion maximise une combinaison du F1 macro (80 %) et du F1 moyen peur/dégoût (20 %). Les 1 648 autres exemples servent à ajuster la température des scores et à fixer un seuil d’avertissement. Le seuil est le plus petit parmi 50 %, 55 %, …, 95 % pour lequel au moins 100 prédictions sont retenues et la borne basse de Wilson à 95 % atteint 80 % de réussite sur cette partition. Si aucun seuil ne convient, chaque prédiction est signalée comme incertaine. Ce critère ne garantit pas un taux de réussite sur de nouveaux messages.
+
+- [Répartition des sources](results/corpus.json) et [essais de validation](results/selection.json).
+- [Comparaison complète](results/comparison_all.csv) avec F1, exactitude, erreur de calibration sur 10 intervalles (ECE), perte logarithmique et score de Brier multiclasse. Pour ces trois dernières mesures, une valeur plus faible est préférable.
+- [Mesures de fiabilité](results/reliability.json) avant et après calibration, couverture et intervalles de Wilson par classe. Tous les exemples, y compris les prédictions incertaines, participent aux F1 principaux.
+- [Test externe](results/external_test.json) sur 1 196 situations distinctes de la partition de test d’EmpatheticDialogues. Le F1 macro externe porte sur les six classes présentes. Les prédictions neutres restent des erreurs. Ces scores ne sont pas directement comparables au F1 sur Reddit.
+
+Pour reproduire les nouveaux entraînements, les contrôles et les tests après installation, exécuter `python -m src.run --robust`. Cette commande remplace les poids des ensembles dans `models/robust/`. Elle conserve les trois modèles de référence. Les téléchargements initiaux sont vérifiés par empreinte SHA-256. Prévoir plusieurs Go de stockage pour les caches BERT.
+
+## Résultats des trois modèles de référence
 
 Mesures de la campagne locale sur CPU, avec la graine 42. Les fichiers CSV et JSON sont mis à jour lors des nouvelles exécutions.
 
@@ -43,7 +84,7 @@ Mesures de la campagne locale sur CPU, avec la graine 42. Les fichiers CSV et JS
 
 Le BiLSTM est sélectionné sur la validation. BERT obtient le meilleur F1 macro observé sur le test. La différence varie selon la classe. Le F1 de BERT atteint 69,46 % pour la peur et 39,59 % pour le dégoût, celui du BiLSTM 60,20 % et 50,29 % respectivement.
 
-- [Rapport du projet (PDF)](docs/Rapport.pdf)
+- [Rapport initial sur les trois modèles de référence (PDF)](docs/Rapport.pdf)
 - [Intervalles à 95 %](results/bootstrap.json) obtenus par 2 000 tirages avec remise des mêmes identifiants pour les trois modèles.
 - [Comparaison mesurée](results/comparaison.csv) et [statistiques du corpus](results/data.json).
 - `results/<modele>.json` fournit les paramètres, essais, métriques par classe et matrice de confusion. Les lignes représentent les annotations et les colonnes les prédictions, dans l'ordre indiqué par `src/data.py`.

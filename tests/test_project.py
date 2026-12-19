@@ -38,7 +38,7 @@ class DataTests(unittest.TestCase):
         self.assertAlmostEqual(macro([1,1], [1,1]), 1/7)
 
     def test_saved_metrics(self):
-        for name, run in reports().items():
+        for name, run in reports(extended=True).items():
             with self.subTest(name=name):
                 matrix = np.array(run["confusion"])
                 self.assertEqual(matrix.shape, (7, 7))
@@ -70,7 +70,7 @@ class InferenceTests(unittest.TestCase):
         from src.analysis import predictions
         x, _, ids = read("test")
         for name in available():
-            if name not in reports():
+            if name not in reports(extended=True):
                 continue
             references = predictions(name)
             with self.subTest(name=name):
@@ -79,7 +79,7 @@ class InferenceTests(unittest.TestCase):
                     self.assertEqual(FR.index(max(scores, key=scores.get)), references[ids[i]][1])
 
     def test_truncation_is_reported(self):
-        for name in set(available()).intersection({"bilstm","bert"}):
+        for name in set(available()).intersection({"bilstm","bert","fusion","robust"}):
             with self.subTest(name=name):
                 _, note = classify("I feel great today. " * 24, name)
                 self.assertTrue(note)

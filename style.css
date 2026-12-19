@@ -8,6 +8,8 @@
 #analyze:hover { background: #055e58; }
 #entry { justify-content: center; }
 #entry textarea { min-height: 175px; }
+#samples { gap: 8px; }
+#samples button { width: auto; flex: 0 1 auto; font-weight: 500; }
 @media (max-width: 720px) {
   #entry textarea { min-height: 105px; }
   .mast { padding: 8px 0; }
@@ -23,3 +25,16 @@
 aside { font-size: 14px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color-primary); }
 .dark .eyebrow { color: #69d8cc; }
 footer { display: none !important; }
+.caution { padding: 9px 12px; border-left: 3px solid #db8b0c; background: #db8b0c18; font-weight: 600; }
+.metrics { padding: 8px 12px; min-width: 0; contain: inline-size; }
+.metrics p { margin: 10px 0; line-height: 1.55; }
+.metrics .scroll { width: 100%; overflow-x: auto; }
+.metrics .scroll-help { display: none; }
+@media (max-width: 840px) {
+  .metrics .scroll-help { display: block; font-size: 13px; }
+  .metrics { padding: 0; }
+}
+.metrics table { width: 100%; font-size: 14px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.metrics th,.metrics td { padding: 8px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border-color-primary); }
+.metrics th:first-child { text-align: left; position: sticky; left: 0; background: var(--block-background-fill); }
+.metrics thead { background: #08726a16; }

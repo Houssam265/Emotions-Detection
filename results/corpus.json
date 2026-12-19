@@ -1,0 +1,59 @@
+{
+  "goemotions": {
+    "joy": 14791,
+    "anger": 4248,
+    "sadness": 2303,
+    "fear": 535,
+    "surprise": 3810,
+    "disgust": 493,
+    "neutral": 12655
+  },
+  "removed_train": 720,
+  "external_test": {
+    "joy": 365,
+    "anger": 242,
+    "sadness": 234,
+    "fear": 143,
+    "surprise": 127,
+    "disgust": 85,
+    "neutral": 0
+  },
+  "meld": {
+    "joy": 250,
+    "anger": 300,
+    "sadness": 300,
+    "fear": 232,
+    "surprise": 300,
+    "disgust": 238,
+    "neutral": 250
+  },
+  "empathetic": {
+    "joy": 550,
+    "anger": 550,
+    "sadness": 550,
+    "fear": 1220,
+    "surprise": 550,
+    "disgust": 604,
+    "neutral": 0
+  },
+  "combined": {
+    "joy": 15591,
+    "anger": 5098,
+    "sadness": 3153,
+    "fear": 1987,
+    "surprise": 4660,
+    "disgust": 1335,
+    "neutral": 12905
+  },
+  "extra": 5894,
+  "sources": {
+    "meld_train.csv": [
+      "https://raw.githubusercontent.com/declare-lab/MELD/master/data/MELD/train_sent_emo.csv",
+      "d2fa2d6529cf03cac2989efec05c9b27d8fd2f4c8fc5974c7ae88aa537fa02db"
+    ],
+    "empatheticdialogues.tar.gz": [
+      "https://dl.fbaipublicfiles.com/parlai/empatheticdialogues/empatheticdialogues.tar.gz",
+      "56f234d77b7dd1f005fd365bb17769cfe346c3c84295b69bc069c8ccb83be03d"
+    ]
+  }
+}

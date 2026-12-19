@@ -9,6 +9,10 @@ data/
 !/models/baseline.joblib
 !/models/bilstm.pt
 !/models/bert_last.safetensors
+!/models/robust/
+/models/robust/*
+!/models/robust/*.pt
+!/models/robust/config.json
 .gradio/
 *.zip
 *.pyc

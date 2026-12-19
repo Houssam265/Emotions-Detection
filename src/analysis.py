@@ -24,12 +24,14 @@ def bootstrap(runs, repeats=2000):
         arrays[name] = gold*n + np.array([answers[k][1] for k in ids])
     rng = np.random.default_rng(42)
     scores = {key:np.empty(repeats) for key in runs}
+    per_class = {key:np.empty((repeats,n)) for key in runs}
     for j in range(repeats):
         sample = rng.integers(0, len(ids), size=len(ids))
         for name, pairs in arrays.items():
             cm = np.bincount(pairs[sample], minlength=n*n).reshape(n,n)
             denom = cm.sum(0)+cm.sum(1)
-            scores[name][j] = np.mean(2*cm.diagonal()/np.maximum(denom,1))
+            per_class[name][j] = 2*cm.diagonal()/np.maximum(denom,1)
+            scores[name][j] = per_class[name][j].mean()
     out = {}
     for name, values in scores.items():
         delta = values - scores["baseline"]
@@ -39,5 +41,19 @@ def bootstrap(runs, repeats=2000):
     if "bert" in scores and "bilstm" in scores:
         out["bert"]["vs_bilstm_ci"] = np.quantile(
             scores["bert"]-scores["bilstm"], [.025,.975]).tolist()
-    save_json(RESULTS / "bootstrap.json", {"repeats":repeats, "seed":42, "models":out})
+    for name in ("fusion","robust"):
+        if name in scores:
+            out[name]["by_class"] = {
+                label: {"f1_ci": np.quantile(per_class[name][:,i], [.025,.975]).tolist()}
+                for i, label in enumerate(CLASSES)}
+            for ref in ("bert","bilstm"):
+                if ref in scores:
+                    out[name][f"vs_{ref}_ci"] = np.quantile(
+                        scores[name]-scores[ref], [.025,.975]).tolist()
+                    differences = per_class[name] - per_class[ref]
+                    for i, label in enumerate(CLASSES):
+                        out[name]["by_class"][label][f"vs_{ref}_ci"] = np.quantile(
+                            differences[:,i], [.025,.975]).tolist()
+    filename = "bootstrap_all.json" if "robust" in scores else "bootstrap.json"
+    save_json(RESULTS / filename, {"repeats":repeats, "seed":42, "models":out})
     return out

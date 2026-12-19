@@ -1,0 +1,24 @@
+{
+  "robust": {
+    "seeds": [
+      42,
+      137,
+      2026
+    ],
+    "context_ratio": 0.0,
+    "temperature": 0.9545756692499425,
+    "threshold": 0.7,
+    "dev_f1": 0.6103771944793445
+  },
+  "fusion": {
+    "seeds": [
+      42,
+      137,
+      2026
+    ],
+    "context_ratio": 0.5,
+    "temperature": 0.8257449424592035,
+    "threshold": 0.7,
+    "dev_f1": 0.6411721970394758
+  }
+}

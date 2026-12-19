@@ -15,7 +15,8 @@ def macro(y, pred):
 def evaluate(name, probabilities, history, config):
     texts, y, ids = read("test")
     probs = np.asarray(probabilities)
-    if probs.shape != (len(y), len(CLASSES)) or not np.allclose(probs.sum(1), 1, atol=1e-5):
+    if (probs.shape != (len(y), len(CLASSES)) or not np.isfinite(probs).all()
+            or np.any(probs<0) or np.any(probs>1) or not np.allclose(probs.sum(1),1,atol=1e-5)):
         raise ValueError("Les probabilités doivent couvrir tout le test et les sept classes.")
     pred = probs.argmax(1)
     train = set(read("train")[0])
@@ -36,6 +37,7 @@ def evaluate(name, probabilities, history, config):
     return metrics
 
 
-def reports():
+def reports(extended=False):
+    names = ("baseline", "bilstm", "bert") + (("robust","fusion") if extended else ())
     return {name: json.loads((RESULTS / f"{name}.json").read_text(encoding="utf8"))
-            for name in ("baseline", "bilstm", "bert") if (RESULTS / f"{name}.json").exists()}
+            for name in names if (RESULTS / f"{name}.json").exists()}
