@@ -1,0 +1,9 @@
+*.pdf binary
+*.pptx binary
+*.png binary
+*.joblib binary
+*.pt binary
+*.safetensors binary
+*.csv text eol=lf
+*.py text eol=lf
+*.md text eol=lf

@@ -1,0 +1,11 @@
+{
+  "models/baseline.joblib": "1dd7ecb7d306dee7a87c13a4ab170af82afb8b9ae6ea44bf4f8da8a3e0f5545e",
+  "models/bert/config.json": "55a3e79fb8ac2ff91bb08ca391e2c23d342bd18d2f7191e9caab2905ce42a481",
+  "models/bert/model.safetensors": "16765fa4cfeed02e3736786fcc9bec60b7c0e295da85c11c21c88f55f51022b4",
+  "models/bert/special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+  "models/bert/tokenizer.json": "343989712a36cd8b253efeaf8baf6a08b9d2583f78e395e83832e8ee9f8d8ee1",
+  "models/bert/tokenizer_config.json": "42a16d6d6e24ee14d4b42a81e86cbc74a8c8e8565d770905c2b07c0798235570",
+  "models/bert/vocab.txt": "eeaa9875b23b04b4c54ef759d03db9d1ba1554838f8fb26c5d96fa551df93d02",
+  "models/bert_last.safetensors": "2909c2e101431ca43c14b595e3d25d33125229c999ad8b3cb30f1c536c9ce9b8",
+  "models/bilstm.pt": "f774f257e211550d0906ded378a27c5fdb81890aac9790002d646a4a1d8fa276"
+}

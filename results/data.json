@@ -1,0 +1,51 @@
+{
+  "train": {
+    "raw": 43410,
+    "kept": 39555,
+    "removed": 3855,
+    "counts": {
+      "joy": 15216,
+      "anger": 4293,
+      "sadness": 2326,
+      "fear": 541,
+      "surprise": 3858,
+      "disgust": 498,
+      "neutral": 12823
+    },
+    "exact_matches_train": 0
+  },
+  "dev": {
+    "raw": 5426,
+    "kept": 4946,
+    "removed": 480,
+    "counts": {
+      "joy": 1941,
+      "anger": 555,
+      "sadness": 266,
+      "fear": 72,
+      "surprise": 459,
+      "disgust": 61,
+      "neutral": 1592
+    },
+    "exact_matches_train": 42
+  },
+  "test": {
+    "raw": 5427,
+    "kept": 4968,
+    "removed": 459,
+    "counts": {
+      "joy": 1863,
+      "anger": 572,
+      "sadness": 283,
+      "fear": 80,
+      "surprise": 488,
+      "disgust": 76,
+      "neutral": 1606
+    },
+    "exact_matches_train": 35
+  },
+  "length": {
+    "median": 12,
+    "p95": 24
+  }
+}
