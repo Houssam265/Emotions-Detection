@@ -1,0 +1,10 @@
+*
+!requirements.txt
+!app.py
+!style.css
+!src/
+!models/
+!results/
+models/bert/
+results/*.png
+**/__pycache__/

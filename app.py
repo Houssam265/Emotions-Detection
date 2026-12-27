@@ -1,12 +1,14 @@
 """Lancement local ou dans un Space Gradio."""
 import os
 import json
+import time
 from html import escape
 from pathlib import Path
 os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 import gradio as gr
 from src.data import CLASSES, FR, RESULTS
 from src.inference import NAMES, available, classify, recommended
+from src.journal import configure, record
 
 COLORS = ("#db8b0c", "#da5646", "#4779c1", "#8662c7", "#d15f95", "#52843b", "#718497")
 SAMPLES = [
@@ -107,11 +109,14 @@ def result_html(scores=None, note="", model=None, uncertain=False):
 
 
 def analyze(text, model):
+    start = time.perf_counter()
     try:
         scores, note, uncertain = classify(text, model)
     except ValueError as error:
+        record(model, text, time.perf_counter()-start)
         gr.Warning(str(error))
         return result_html(), {}
+    record(model, text, time.perf_counter()-start, scores, uncertain)
     return result_html(scores, note, model, uncertain), scores
 
 
@@ -157,6 +162,7 @@ def build():
 
 
 if __name__ == "__main__":
+    configure()
     css = Path(__file__).with_name("style.css").read_text(encoding="utf8")
     build().launch(css=css, theme=gr.themes.Soft(primary_hue="teal", neutral_hue="slate"),
                    show_error=False, share=False)

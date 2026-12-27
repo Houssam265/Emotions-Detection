@@ -15,7 +15,8 @@ def package():
                 weights[path.relative_to(ROOT).as_posix()] = hashlib.file_digest(f, "sha256").hexdigest()
     save_json(RESULTS/"poids_sha256.json", weights)
     files = [ROOT/p for p in ["README.md","requirements.txt","app.py","style.css","Demo_hors_ligne.html",
-                              "Projet_Colab.ipynb",".gitignore",".gitattributes"]]
+                              "Projet_Colab.ipynb",".gitignore",".gitattributes",
+                              "Dockerfile","compose.yaml",".dockerignore"]]
     files.extend([ROOT/k for k in weights])
     files.append(ROOT/"docs/Rapport.pdf")
     for folder in ("src","scripts","tests","results"):

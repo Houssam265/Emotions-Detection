@@ -131,9 +131,39 @@ Les réseaux utilisent la graine 42, la pondération inverse de la racine des ef
 
 `python -m src.report` régénère uniquement le rapport à partir des résultats disponibles. La commande `python -m src.build` recalcule également les graphiques, la démo HTML et les archives.
 
-## Déploiement prévu
+## Déploiement
 
-Le fichier README contient les métadonnées d'un Space Gradio. Le dossier minimal de publication comprend ce README, `app.py`, `style.css`, `requirements.txt`, `src/`, les poids choisis sous `models/` et les JSON de résultats correspondants. Pour proposer BERT, inclure également le dossier restauré `models/bert/` dans le Space. Aucune publication automatique n'est effectuée.
+### Docker
+
+```powershell
+docker compose up --build
+```
+
+Ouvrir ensuite http://localhost:7860. L'image contient les cinq modèles et la version CPU de PyTorch. BERT est restauré pendant la construction, qui nécessite Internet. L'application fonctionne ensuite hors ligne, avec un utilisateur sans privilèges. Le port n'est ouvert que sur la machine locale.
+
+### Hugging Face Spaces
+
+Créer un compte, puis un jeton avec le droit d'écriture. Remplacer `nom` par le nom du compte.
+
+```powershell
+hf auth login
+python -m src.publish nom/emotions --dry-run
+python -m src.publish nom/emotions
+```
+
+Par défaut, la commande publie la démo HTML dans un Space statique, [gratuit pour tous les comptes](https://huggingface.co/docs/hub/en/spaces-sdks-static). Elle utilise le modèle TF-IDF et s'exécute dans le navigateur. L'option `--sdk gradio` publie l'application complète, mais la création d'un Space Gradio sur CPU [exige un abonnement](https://huggingface.co/docs/hub/en/spaces-overview). `--dry-run` liste les fichiers sans rien envoyer.
+
+### Journal des requêtes
+
+L'application ajoute une ligne JSON par requête dans `logs/requetes.jsonl` : date, modèle, nombre de caractères, durée, statut, émotion prédite, confiance et incertitude. **Le texte saisi n'est jamais enregistré.** Le journal est limité à trois fichiers de 1 Mo et ignoré par Git. La variable d'environnement `EMOTIONS_LOG` change le fichier, et la valeur `0` désactive le journal.
+
+### Tests de l'API
+
+```powershell
+python -m unittest tests.test_api -v
+```
+
+Ces tests démarrent l'application et envoient de vraies requêtes : chaque modèle, entrées refusées, balises HTML, modèle inconnu, requêtes simultanées et contenu du journal.
 
 ## Sources et limites
 
