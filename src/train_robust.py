@@ -9,8 +9,7 @@ from . import bilstm
 from .corpus import prepare, key
 from .data import CLASSES, DATA, RESULTS, read, save_json
 from .robust import SEEDS, BUNDLE, ContextHead, normalize
-from .evaluate import macro
-from .training import init, batches, predict
+from .training import init, batches, measure, predict
 
 CACHE = DATA / "robust"
 
@@ -55,7 +54,7 @@ def contextual_data(train, dev, extra, device):
 
 
 def fit_one(kind, seed, augmented, train, labels, primary_size, dev, target,
-            selection, vocab=None, matrix=None):
+            selection, vocab=None, matrix=None, replay=False):
     device = init(seed)
     name = f"{kind}_{seed}" if augmented else f"control_{kind}_{seed}"
     model = (bilstm.BiLSTM(matrix.clone(), .30) if kind == "words" else ContextHead()).to(device)
@@ -82,29 +81,33 @@ def fit_one(kind, seed, augmented, train, labels, primary_size, dev, target,
             optimizer.step()
             total += float(loss.detach())*len(ids)
         prob = predict(model, dev, 128, device)
-        score = macro(np.asarray(target)[selection], prob[selection].argmax(1))
-        row = dict(epoch=epoch, loss=total/len(y), selection_f1=score,
+        dev_loss, score = measure(prob[selection], np.asarray(target)[selection], weight.cpu())
+        train_loss, train_f1 = measure(predict(model, train, 128, device), labels, weight.cpu())
+        row = dict(epoch=epoch, loss=total/len(y), train_loss=train_loss, dev_loss=dev_loss,
+                   train_f1=train_f1, selection_f1=score,
                    seconds=round(time.monotonic()-start,1))
         history.append(row)
         print(name, row, flush=True)
         if score > best:
             best, stale, best_epoch = score, 0, epoch
-            state = dict(kind=kind, model=model.state_dict(), labels=list(CLASSES), vocab=vocab)
-            path = (BUNDLE if augmented else CACHE) / f"{name}.pt"
-            tmp = path.with_suffix(".tmp")
-            torch.save(state, tmp)
-            tmp.replace(path)
-            np.save(CACHE / f"{name}.npy", prob)
+            if not replay:
+                state = dict(kind=kind, model=model.state_dict(), labels=list(CLASSES), vocab=vocab)
+                path = (BUNDLE if augmented else CACHE) / f"{name}.pt"
+                tmp = path.with_suffix(".tmp")
+                torch.save(state, tmp)
+                tmp.replace(path)
+                np.save(CACHE / f"{name}.npy", prob)
         else:
             stale += 1
         if stale == 2:
             break
-    save_json(RESULTS/"robust"/f"{name}.json",
+    save_json(RESULTS/("curves" if replay else "robust")/f"{name}.json",
               dict(seed=seed, augmented=augmented, lr=lr, best_epoch=best_epoch,
                    selection_f1=best, history=history))
 
 
-def train(kind):
+def train(kind, replay=False):
+    """Avec replay, rejoue les trois graines publiées sans remplacer poids ni résultats."""
     device = init()
     BUNDLE.mkdir(exist_ok=True, parents=True)
     CACHE.mkdir(exist_ok=True, parents=True)
@@ -115,7 +118,7 @@ def train(kind):
     x_extra, y_extra = map(list, zip(*extra))
     if kind == "context":
         base, valid, other = contextual_data(texts, dev, x_extra, device)
-    for augmented in (True, False):
+    for augmented in ((True,) if replay else (True, False)):
         y = [labels[i] for i in keep] + (y_extra if augmented else [])
         matrix, vocab = None, None
         if kind == "words":
@@ -130,7 +133,8 @@ def train(kind):
         else:
             samples = CombinedCache(base, keep, other if augmented else None)
         for seed in (SEEDS if augmented else SEEDS[:1]):
-            fit_one(kind, seed, augmented, samples, y, len(keep), valid, target, selection, vocab, matrix)
+            fit_one(kind, seed, augmented, samples, y, len(keep), valid, target, selection,
+                    vocab, matrix, replay)
 
 
 if __name__ == "__main__":

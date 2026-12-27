@@ -75,17 +75,19 @@ def metrics_html(name):
     {"<p>Les intervalles de confiance (IC) estiment la variabilité du F1 sur 2 000 tirages avec remise des textes de test.</p>" if limits else ""}</div>"""
 
 
-def result_html(scores=None, note="", model=None):
+def result_html(scores=None, note="", model=None, uncertain=False):
     order = sorted(FR, key=scores.get, reverse=True) if scores else FR
     top = order[0]
     title = top if scores else "En attente du texte"
     detail = ""
     if scores:
-        uncertain = "incertaine" in note.lower()
         if uncertain:
             detail = f'<div class="caution">Autre possibilité · {order[1]} ({percent(scores[order[1]])})</div>'
-        if model in ("robust", "fusion"):
+        if model == "fusion":
             note = note or "Probabilités calibrées sur une partie de la validation."
+        elif model == "robust":
+            note = note or ("Température ajustée sur une partie de la validation, "
+                            "sans amélioration de l’ECE sur le test pour ce modèle.")
         else:
             note = " ".join([note,"Scores du modèle sans calibration."]).strip()
         if top in ("Peur", "Dégoût"):
@@ -106,11 +108,11 @@ def result_html(scores=None, note="", model=None):
 
 def analyze(text, model):
     try:
-        scores, note = classify(text, model)
+        scores, note, uncertain = classify(text, model)
     except ValueError as error:
         gr.Warning(str(error))
         return result_html(), {}
-    return result_html(scores, note, model), scores
+    return result_html(scores, note, model, uncertain), scores
 
 
 def build():

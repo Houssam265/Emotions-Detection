@@ -31,8 +31,19 @@ def predict(model, inputs, batch, device):
                       for ids in batches(len(inputs), batch)]).numpy()
 
 
-def fit(model, train, dev, y, valid, cfg, device, name, save):
-    """Sélection sur le F1 macro de validation. Le test est inaccessible ici."""
+def measure(prob, y, weights):
+    """Perte pondérée et F1 macro sans dropout, comparables entre entraînement et validation."""
+    y = np.asarray(y)
+    w = np.asarray(weights, dtype=np.float64)[y]
+    chosen = np.clip(prob[np.arange(len(y)), y].astype(np.float64), 1e-12, 1.)
+    return float(-(w*np.log(chosen)).sum()/w.sum()), macro(y, prob.argmax(1))
+
+
+def fit(model, train, dev, y, valid, cfg, device, name, save=None):
+    """Sélection sur le F1 macro de validation. Le test est inaccessible ici.
+
+    Sans fonction save, l'entraînement est rejoué sans écrire de poids ni de résultats.
+    """
     model.to(device)
     target = torch.tensor(y)
     counts = torch.bincount(target, minlength=len(CLASSES)).float()
@@ -54,18 +65,23 @@ def fit(model, train, dev, y, valid, cfg, device, name, save):
             optimizer.step()
             total += loss.item() * len(ids)
         prob = predict(model, dev, cfg["batch"], device)
-        score = macro(valid, prob.argmax(1))
-        row = dict(epoch=epoch, loss=total/len(y), dev_f1=score,
+        dev_loss, score = measure(prob, valid, weights)
+        # Même calcul sur l'entraînement complet, sans mise à jour ni tirage aléatoire.
+        train_loss, train_f1 = measure(predict(model, train, cfg["batch"], device), y, weights)
+        row = dict(epoch=epoch, loss=total/len(y), train_loss=train_loss, dev_loss=dev_loss,
+                   train_f1=train_f1, dev_f1=score,
                    seconds=round(time.monotonic()-start, 1))
         print(name, row, flush=True)
         history.append(row)
         if score > best:
             best, wait = score, 0
             cfg.update(best_epoch=epoch, dev_f1=best)
-            save(model, cfg)
+            if save:
+                save(model, cfg)
         else:
             wait += 1
-        save_json(RESULTS / f"{name}_validation.json", dict(config=cfg, history=history))
+        if save:
+            save_json(RESULTS / f"{name}_validation.json", dict(config=cfg, history=history))
         if wait >= cfg["patience"]:
             break
     return history

@@ -103,6 +103,7 @@ class Ensemble:
         return words, context
 
     def classify(self, text):
+        """Renvoie les probabilités, un message et un indicateur d'incertitude."""
         seq = tokens(normalize(text), limit=None)
         notes = []
         if len(seq) > MAX_LEN:
@@ -118,6 +119,7 @@ class Ensemble:
             notes.append("Aucun mot connu du BiLSTM. Interprétation incertaine.")
         words, context = self.branches([text])
         p = scale(combine(words, context, self.config["context_ratio"]), self.config["temperature"])[0]
-        if p.max() < self.config["threshold"] and known:
+        uncertain = not known or bool(p.max() < self.config["threshold"])
+        if uncertain and known:
             notes.append("Prédiction incertaine. Ajoutez du contexte si possible.")
-        return p, " ".join(notes)
+        return p, " ".join(notes), uncertain

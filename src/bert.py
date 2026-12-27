@@ -134,7 +134,8 @@ class LastBlock(nn.Module):
         return self.classifier(self.dropout(self.pooler(hidden)))
 
 
-def train(mode="last", epochs=None, lr=None, dropout=.2, power=.5, batch=None):
+def setup(mode="last", epochs=None, lr=None, dropout=.2, power=.5, batch=None):
+    """Données, modèle et réglages dans l'ordre fixé par la graine."""
     device = init()
     last = mode == "last"
     cfg = dict(mode=mode, seed=42, max_len=LIMIT, lr=lr or (8e-5 if last else 2e-5),
@@ -142,8 +143,6 @@ def train(mode="last", epochs=None, lr=None, dropout=.2, power=.5, batch=None):
                patience=2, dropout=dropout, weight_power=power, revision=REVISION)
     print(device, cfg, flush=True)
     model, tokenizer = pretrained(dropout)
-    out = MODELS / "bert"
-    tokenizer.save_pretrained(out)
     x, y, _ = read("train")
     dev, valid, _ = read("dev")
 
@@ -154,11 +153,19 @@ def train(mode="last", epochs=None, lr=None, dropout=.2, power=.5, batch=None):
     train_data, dev_data = encode(x, "train"), encode(dev, "dev")
     net = LastBlock(model) if last else Full(model)
     cfg["trainable"] = sum(p.numel() for p in net.parameters())
+    return (net, train_data, dev_data, y, valid, cfg, device), model, tokenizer
+
+
+def train(**settings):
+    run, model, tokenizer = setup(**settings)
+    cfg, device = run[-2:]
+    out = MODELS / "bert"
+    tokenizer.save_pretrained(out)
 
     def save(net, config):
         model.save_pretrained(out, safe_serialization=True)
 
-    history = fit(net, train_data, dev_data, y, valid, cfg, device, "bert", save)
+    history = fit(*run, "bert", save)
     model = BertForSequenceClassification.from_pretrained(out).to(device)
     # Le test suit exactement le chemin d’inférence de Gradio, sans cache float16.
     test = Encoded(read("test")[0], tokenizer)

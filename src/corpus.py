@@ -96,7 +96,7 @@ def prepare():
     train, labels, _ = read("train")
     dev, _, _ = read("dev")
     test, _, _ = read("test")
-    # Seuls les textes de test sont utilisés pour le contrôle des doublons.
+    # Validation et test sont exclus de l'entraînement. Seuls leurs textes sont lus, jamais leurs labels.
     forbidden = {key(t) for t in dev + test}
     keep = [i for i, _, _ in unique(zip(train, labels), forbidden)]
     forbidden.update(map(key, train))

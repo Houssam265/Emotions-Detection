@@ -22,6 +22,66 @@ def export(fig, name):
     plt.close(fig)
 
 
+def curves(name, history, best):
+    """Perte et F1. Les anciens historiques ne contiennent pas les mesures ajoutées."""
+    fig, axes = plt.subplots(1,2,figsize=(9,3.4))
+    epochs = [e["epoch"] for e in history]
+    detailed = "dev_loss" in history[0]
+    panels = [("Perte pondérée", [("train_loss" if detailed else "loss","Entraînement",DARK),
+                                  ("dev_loss","Validation",TEAL)]),
+              ("F1 macro", [("train_f1","Entraînement",DARK),("dev_f1","Validation",TEAL)])]
+    for ax, (title, lines) in zip(axes, panels):
+        for key, label, color in lines:
+            if key in history[0]:
+                ax.plot(epochs, [e[key] for e in history], "o-", color=color, label=label)
+        ax.set_xticks(epochs)
+        ax.set_title(title)
+        ax.set_xlabel("Époque")
+        ax.grid(alpha=.2)
+        ax.axvline(best, color=AMBER, linestyle="--")
+        ax.legend(frameon=False, fontsize=9)
+    export(fig,"courbe_"+name)
+
+
+def ensemble_curves():
+    """Une ligne par famille de la fusion, un tracé par graine, un losange à l'époque retenue."""
+    families = [("words","BiLSTM"),("context","Contextuel")]
+    runs = {kind: [json.loads(p.read_text(encoding="utf8"))
+                   for p in sorted((RESULTS/"curves").glob(f"{kind}_*.json"))] for kind,_ in families}
+    if not all(runs.values()):
+        return
+    fig, axes = plt.subplots(2,2,figsize=(9,6.4))
+    for row, (kind, label) in zip(axes, families):
+        for ax, title, keys in zip(row, ("perte pondérée","F1 macro"),
+                                   (("train_loss","dev_loss"),("train_f1","selection_f1"))):
+            for i, run in enumerate(runs[kind]):
+                epochs = [e["epoch"] for e in run["history"]]
+                for key, part, color in zip(keys, ("Entraînement","Validation (sélection)"), (DARK,TEAL)):
+                    values = [e[key] for e in run["history"]]
+                    ax.plot(epochs, values, "-", color=color, alpha=.75, label=None if i else part)
+                    best = run["best_epoch"]
+                    ax.plot(best, values[best-1], "D", color=AMBER, markersize=5)
+            ax.set_xticks(range(1, 1+max(len(r["history"]) for r in runs[kind])))
+            ax.set_title(f"{label} · {title}")
+            ax.set_xlabel("Époque")
+            ax.grid(alpha=.2)
+            ax.legend(frameon=False, fontsize=9)
+    export(fig,"courbe_fusion")
+
+
+def learning_curves(runs):
+    for name in ("bilstm","bert"):
+        if name not in runs:
+            continue
+        run = runs[name]
+        path = RESULTS / "curves" / f"{name}.json"
+        # Un entraînement récent contient déjà toutes les mesures.
+        if "dev_loss" not in run["history"][0] and path.exists():
+            run = json.loads(path.read_text(encoding="utf8"))
+        curves(name, run["history"], run["config"]["best_epoch"])
+    ensemble_curves()
+
+
 def generate():
     stats = json.loads((RESULTS / "data.json").read_text(encoding="utf8"))
     runs = reports()
@@ -68,19 +128,7 @@ def generate():
         ax.set(xlabel="Prédiction", ylabel="Annotation")
         ax.set_title(SHORT[name] + " · effectifs, couleur normalisée par ligne")
         export(fig, "confusion_"+name)
-        if name == "baseline":
-            continue
-        fig, axes = plt.subplots(1,2,figsize=(9,3.4))
-        epochs = [e["epoch"] for e in run["history"]]
-        for ax, metric, title, color in zip(axes, ["loss", "dev_f1"],
-                                            ["Perte en entraînement", "F1 macro en validation"], [DARK, TEAL]):
-            ax.plot(epochs, [e[metric] for e in run["history"]], "o-", color=color)
-            ax.set_xticks(epochs)
-            ax.set_title(title)
-            ax.set_xlabel("Époque")
-            ax.grid(alpha=.2)
-            ax.axvline(run["config"]["best_epoch"], color=AMBER, linestyle="--")
-        export(fig,"courbe_"+name)
+    learning_curves(runs)
 
 
 if __name__ == "__main__":
