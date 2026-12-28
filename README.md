@@ -14,7 +14,7 @@ ES SERRAR Achraf · ESSAMIT Taha · HARISS Houssam
 
 Le projet prédit une classe dominante parmi joie, colère, tristesse, peur, surprise, dégoût et neutre à partir d'un message court en anglais. La fusion et l’ensemble léger utilisent des scores calibrés sur une partie de la validation. Les trois modèles de référence conservent leurs scores bruts. Ces prédictions ne permettent pas de déduire l’état psychologique de l’auteur.
 
-[Lire le rapport complet (PDF)](docs/Rapport.pdf) · Les cinq modèles, les données supplémentaires, la calibration et le test externe.
+[Lire le rapport complet (PDF)](docs/latex/rapport.pdf) · Les cinq modèles, les données supplémentaires, la calibration et le test externe.
 
 ## Démonstration
 
@@ -46,7 +46,7 @@ La fusion retenue sur la validation donne le même poids aux prédictions des tr
 
 Par rapport au BERT initial, la fusion gagne 3,55 points de F1 macro. Les [2 000 tirages bootstrap appariés](results/bootstrap_all.json) donnent un intervalle à 95 % de +1,76 à +5,45 points pour cet écart. Le gain sur le dégoût est de 13,31 points (intervalle de +4,88 à +21,18). La baisse observée de 2,07 points pour la peur reste incertaine (intervalle de −9,14 à +5,31). Ces intervalles reflètent la variabilité des textes du test, sans mesurer celle d’un nouvel entraînement.
 
-Pour la fusion, la calibration réduit l’ECE de 4,41 % à 1,93 %. Au seuil de confiance de 70 %, **2 497 textes sur 4 968** sont retenus (50,26 %). L’exactitude sur ce sous-ensemble atteint 85,82 %. Sur les autres textes, l’application affiche une deuxième hypothèse. Le test externe sur six émotions donne un F1 macro de 63,69 % pour la fusion et 47,88 % pour le BiLSTM initial.
+Pour la fusion, la calibration réduit l’ECE de 4,41 % à 1,93 %. Pour l’ensemble léger, elle l’augmente de 0,97 % à 1,79 %, car la température minimise la perte logarithmique et non l’ECE. Au seuil de confiance de 70 %, **2 497 textes sur 4 968** sont retenus (50,26 %). L’exactitude sur ce sous-ensemble atteint 85,82 %. Sur les autres textes, l’application affiche une deuxième hypothèse. Le test externe sur six émotions donne un F1 macro de 63,69 % pour la fusion et 47,88 % pour le BiLSTM initial. Ces textes sont nouveaux, mais leur source ne l’est pas pour la fusion, entraînée sur 4 024 descriptions de la partition d’entraînement d’EmpatheticDialogues. Le BiLSTM initial n’a vu que GoEmotions. L’écart mesure donc en partie l’adaptation à ce domaine et ne prouve pas une généralisation à une source inconnue.
 
 L’effet des données supplémentaires reste difficile à isoler. À graine identique (42), sur les 3 298 textes de sélection, le F1 macro du BiLSTM passe de 60,28 % à 59,73 % avec ces données et celui du classifieur contextuel de 61,64 % à 61,25 %. Le gain global concerne la combinaison complète des modèles.
 
@@ -114,6 +114,12 @@ python -m unittest discover -s tests -v
 python -m src.build
 ```
 
+Les courbes d'apprentissage comparent la perte et le F1 macro sur l'entraînement et la validation. La commande suivante rejoue les entraînements publiés, sans remplacer les poids ni les résultats, et enregistre les mesures dans `results/curves/`. Les figures sont ensuite tracées par `python -m src.build`. La perte et le F1 y sont calculés sans dropout, avec les mêmes poids de classes pour les deux partitions. La graine fixée ne garantit pas des valeurs identiques d'une machine à l'autre. Les [courbes fournies](results/courbe_fusion.png) viennent d'une seconde machine : l'écart sur la perte ou le F1 y atteint 0,032 au plus par époque, et l'époque retenue peut changer (5 au lieu de 4 pour le BiLSTM, 3 au lieu de 4 pour BERT). Les scores publiés correspondent aux poids du dépôt.
+
+```powershell
+python -m src.curves bilstm bert words context
+```
+
 | Modèle | Protocole |
 | --- | --- |
 | TF-IDF | Mots et bigrammes, min_df 2, TF logarithmique, régression logistique avec C dans {1, 4, 12}, pondération équilibrée ou uniforme |
@@ -123,16 +129,58 @@ python -m src.build
 
 Les réseaux utilisent la graine 42, la pondération inverse de la racine des effectifs et une patience de deux époques. Trois essais complémentaires du BiLSTM font varier un seul réglage, puis un quatrième combine ces modifications. Ces essais ne consultent pas le test. Les résultats peuvent varier selon la plateforme. En mode local, BERT met en cache les sorties des onze premiers blocs en float16 sous `data/bert11_*.npy`. Prévoir plusieurs Go libres. Les noms des caches dépendent des identifiants de jetons et de la révision de BERT.
 
-`python -m src.report` régénère uniquement le rapport à partir des résultats disponibles. La commande `python -m src.build` recalcule également les graphiques, la démo HTML et les archives.
+Le rapport est rédigé en LaTeX dans [docs/latex/rapport.tex](docs/latex/rapport.tex). `python docs/latex/generer.py` recalcule ses figures et ses tableaux à partir des résultats, puis `latexmk -pdf rapport.tex` le compile depuis `docs/latex/`. La commande `python -m src.build` régénère les graphiques, la démo HTML et les archives.
 
-## Déploiement prévu
+## Déploiement
 
-Le fichier README contient les métadonnées d'un Space Gradio. Le dossier minimal de publication comprend ce README, `app.py`, `style.css`, `requirements.txt`, `src/`, les poids choisis sous `models/` et les JSON de résultats correspondants. Pour proposer BERT, inclure également le dossier restauré `models/bert/` dans le Space. Aucune publication automatique n'est effectuée.
+### Docker
+
+```powershell
+docker compose up --build
+```
+
+Ouvrir ensuite http://localhost:7860. L'image contient les cinq modèles et la version CPU de PyTorch. BERT est restauré pendant la construction, qui nécessite Internet. L'application fonctionne ensuite hors ligne, avec un utilisateur sans privilèges. Le port n'est ouvert que sur la machine locale.
+
+### Hugging Face Spaces
+
+Créer un compte, puis un jeton avec le droit d'écriture. Remplacer `nom` par le nom du compte.
+
+```powershell
+hf auth login
+python -m src.publish nom/emotions --dry-run
+python -m src.publish nom/emotions
+```
+
+Par défaut, la commande publie la démo HTML dans un Space statique, [gratuit pour tous les comptes](https://huggingface.co/docs/hub/en/spaces-sdks-static). Elle utilise le modèle TF-IDF et s'exécute dans le navigateur. L'option `--sdk gradio` publie l'application complète, mais la création d'un Space Gradio sur CPU [exige un abonnement](https://huggingface.co/docs/hub/en/spaces-overview). `--dry-run` liste les fichiers sans rien envoyer.
+
+### Journal des requêtes
+
+L'application ajoute une ligne JSON par requête dans `logs/requetes.jsonl` : date, modèle, nombre de caractères, durée, statut, émotion prédite, confiance et incertitude. **Le texte saisi n'est jamais enregistré.** Le journal est limité à trois fichiers de 1 Mo et ignoré par Git. La variable d'environnement `EMOTIONS_LOG` change le fichier, et la valeur `0` désactive le journal.
+
+### Tests de l'API
+
+```powershell
+python -m unittest tests.test_api -v
+```
+
+Ces tests démarrent l'application et envoient de vraies requêtes : chaque modèle, entrées refusées, balises HTML, modèle inconnu, requêtes simultanées et contenu du journal.
 
 ## Sources et limites
 
 - [Demszky et al., ACL 2020](https://aclanthology.org/2020.acl-main.372/) et [fichiers officiels Google Research](https://github.com/google-research/google-research/tree/master/goemotions/data). Les empreintes SHA-256 sont vérifiées dans `src/data.py`.
 - [GloVe](https://aclanthology.org/D14-1162/) et [distribution Gensim des vecteurs 50d](https://github.com/piskvorky/gensim-data/releases/tag/glove-wiki-gigaword-50).
 - [BERT](https://aclanthology.org/N19-1423/) et [google-bert/bert-base-cased](https://huggingface.co/google-bert/bert-base-cased), révision fixée dans `src/bert.py`.
+
+### Licences des ressources
+
+| Ressource | Licence |
+| --- | --- |
+| [GoEmotions](https://github.com/google-research/google-research#readme) | CC BY 4.0 pour les jeux de données du dépôt Google Research |
+| [MELD](https://github.com/declare-lab/MELD/blob/master/LICENSE) | GPL-3.0 |
+| [EmpatheticDialogues](https://github.com/facebookresearch/EmpatheticDialogues/blob/main/LICENSE) | CC BY-NC 4.0, usage non commercial |
+| [BERT-base-cased](https://huggingface.co/google-bert/bert-base-cased) | Apache 2.0 |
+| [Vecteurs GloVe](https://nlp.stanford.edu/projects/glove/) | PDDL, domaine public |
+
+L'ensemble léger et la fusion ont appris sur EmpatheticDialogues. Ce projet les utilise dans un cadre pédagogique et non commercial. Les textes bruts ne sont pas redistribués dans le dépôt.
 
 La taxonomie simplifiée regroupe par exemple la gratitude et l'admiration avec la joie. Les messages ambigus entre groupes ont été éliminés. Les résultats portent sur des commentaires Reddit en anglais. Le sarcasme, les émoticônes, l'absence de contexte et les différences culturelles limitent leur généralisation.

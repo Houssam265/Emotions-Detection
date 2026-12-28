@@ -87,7 +87,8 @@ def load(path=None):
     return model.eval(), state["vocab"]
 
 
-def train(epochs=10, lr=.003, dropout=.3, power=.5, name="bilstm"):
+def setup(epochs=10, lr=.003, dropout=.3, power=.5):
+    """Données, modèle et réglages dans l'ordre fixé par la graine."""
     device = init()
     x, y, _ = read("train")
     dev, valid, _ = read("dev")
@@ -96,13 +97,19 @@ def train(epochs=10, lr=.003, dropout=.3, power=.5, name="bilstm"):
     cfg = dict(lr=lr, dropout=dropout, weight_power=power, epochs=epochs, batch=128,
                patience=2, vocab_size=len(vocab), covered=covered, max_len=MAX_LEN, seed=42)
     print(device, cfg, flush=True)
-    model = BiLSTM(matrix, dropout)
+    run = (BiLSTM(matrix, dropout), Words(x, vocab), Words(dev, vocab), y, valid, cfg, device)
+    return run, vocab
+
+
+def train(name="bilstm", **settings):
+    run, vocab = setup(**settings)
+    cfg, device = run[-2:]
     path = MODELS / f"{name}.pt"
 
     def save(net, config):
         torch.save(dict(model=net.state_dict(), vocab=vocab, config=config), path)
 
-    history = fit(model, Words(x, vocab), Words(dev, vocab), y, valid, cfg, device, name, save)
+    history = fit(*run, name, save)
     if name == "bilstm":
         best, _ = load(path)
         proba = predict(best.to(device), Words(read("test")[0], vocab), 128, device)

@@ -2,6 +2,7 @@
 __pycache__/
 .pytest_cache/
 *.log
+logs/
 *.err
 *.tmp
 data/
@@ -20,7 +21,7 @@ data/
 *.pptx
 *.ppt
 *.pdf
-!docs/Rapport.pdf
+!docs/latex/**/*.pdf
 docs/Guide_soutenance.md
 scripts/verify_slides.ps1
 src/slides.py
@@ -29,3 +30,9 @@ src/slides.py
 .env.*
 .vscode/
 .idea/
+docs/latex/*.aux
+docs/latex/*.toc
+docs/latex/*.out
+docs/latex/*.synctex.gz
+docs/latex/*.fls
+docs/latex/*.fdb_latexmk

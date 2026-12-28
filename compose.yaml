@@ -1,0 +1,13 @@
+services:
+  emotions:
+    build: .
+    image: emotions-detection
+    ports:
+      # Accessible depuis cette machine uniquement.
+      - "127.0.0.1:7860:7860"
+    volumes:
+      - journal:/app/logs
+    restart: unless-stopped
+
+volumes:
+  journal:

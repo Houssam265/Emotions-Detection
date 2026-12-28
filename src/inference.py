@@ -72,11 +72,12 @@ def load(name):
 
 
 def classify(text, name):
+    """Renvoie les scores par émotion, un message et un indicateur d'incertitude."""
     text = clean(text)
     loaded = load(name)
-    note = ""
+    note, uncertain = "", False
     if name in ("fusion","robust"):
-        p, note = loaded.classify(text)
+        p, note, uncertain = loaded.classify(text)
     elif name == "baseline":
         vector = loaded[0].transform([text])
         if vector.nnz == 0:
@@ -84,11 +85,11 @@ def classify(text, name):
         p = loaded[1].predict_proba(vector)[0]
     else:
         import torch
-        net, lexicon = loaded
         with torch.inference_mode():
             if name == "bilstm":
                 from .bilstm import Words, MAX_LEN, tokens
-                words = Words([text], lexicon).data
+                net, vocab = loaded
+                words = Words([text], vocab).data
                 if words.max().item() <= 1:
                     raise ValueError("Aucun mot reconnu. Essayez une autre formulation en anglais.")
                 if len(tokens(text, limit=None)) > MAX_LEN:
@@ -96,9 +97,10 @@ def classify(text, name):
                 logits = net(words)
             else:
                 from .bert import LIMIT
-                if len(lexicon(text, verbose=False)["input_ids"]) > LIMIT:
+                net, tokenizer = loaded
+                if len(tokenizer(text, verbose=False)["input_ids"]) > LIMIT:
                     note = f"Entrée tronquée à {LIMIT} jetons, marqueurs compris."
-                inputs = lexicon(text, truncation=True, max_length=LIMIT, return_tensors="pt")
+                inputs = tokenizer(text, truncation=True, max_length=LIMIT, return_tensors="pt")
                 logits = net(**inputs).logits
             p = logits.softmax(-1)[0].tolist()
-    return dict(zip(FR, map(float, p))), note
+    return dict(zip(FR, map(float, p))), note, uncertain

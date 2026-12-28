@@ -1,0 +1,560 @@
+% Rapport de projet. Compilation : latexmk -pdf rapport.tex (ou pdfLaTeX sur Overleaf)
+% Figures et tableaux : python docs/latex/generer.py depuis la racine du dépôt
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{microtype}
+\usepackage[margin=2.4cm,headheight=14pt]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{bleu}{HTML}{122D46}
+\definecolor{vert}{HTML}{087E78}
+\definecolor{pale}{HTML}{EAF4F2}
+\definecolor{ambre}{HTML}{DB7846}
+\graphicspath{{figures/}}
+\hypersetup{colorlinks=true,linkcolor=bleu,urlcolor=vert,citecolor=vert,
+  pdftitle={Détection des émotions dans les textes},
+  pdfauthor={ES SERRAR Achraf, ESSAMIT Taha, HARISS Houssam}}
+\titleformat{\section}{\Large\bfseries\color{bleu}}{\thesection}{.7em}{}
+\titleformat{\subsection}{\large\bfseries\color{vert}}{\thesubsection}{.6em}{}
+\captionsetup{font=small,labelfont={bf,color=bleu}}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt plus 1pt}
+\renewcommand{\arraystretch}{1.12}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small\color{bleu}Détection des émotions dans les textes}
+\rhead{\small\color{bleu}ENSA Tétouan · Deep Learning}
+\cfoot{\thepage}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{pale},frame=none,
+  xleftmargin=6pt,framexleftmargin=6pt,aboveskip=6pt,belowskip=6pt,columns=fullflexible,keepspaces=true,
+  literate={é}{{\'e}}1 {è}{{\`e}}1}
+\newcommand{\tableau}[3]{\begin{table}[H]\centering\small\caption{#2}\label{tab:#1}\input{tableaux/#1.tex}#3\end{table}}
+\newcommand{\pc}{\,\%}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\includegraphics[width=.55\textwidth]{logo_ensa.png}\par\vspace{2.6cm}
+{\large\textsc{Projet de fin de module --- Deep Learning}\par}
+{\large Traitement automatique du langage naturel (NLP)\par}\vspace{1.4cm}
+{\color{bleu}\rule{\textwidth}{1.5pt}\par}\vspace{.6cm}
+{\Huge\bfseries\color{bleu} Détection des émotions\\[.35em] dans les textes\par}\vspace{.6cm}
+{\Large Classification de messages courts en anglais\par}\vspace{.5cm}
+{\color{bleu}\rule{\textwidth}{1.5pt}\par}\vspace{1.8cm}
+\begin{minipage}[t]{.48\textwidth}\raggedright
+\textbf{Réalisé par}\\[.4em] ES SERRAR Achraf\\ ESSAMIT Taha\\ HARISS Houssam
+\end{minipage}\hfill
+\begin{minipage}[t]{.48\textwidth}\raggedleft
+\textbf{Encadré par}\\[.4em] Pr. Y. EL YOUNOUSSI
+\end{minipage}\par\vfill
+{\large 3\textsuperscript{e} année du cycle d'ingénieurs --- Génie Informatique\par}
+{\large Soutenance du 4 janvier 2027\par}\vspace{.5cm}
+{\small Code source : \url{https://github.com/Houssam265/Emotions-Detection}\par}
+\end{titlepage}
+
+{\setlength{\parskip}{0pt}\small\tableofcontents}
+\newpage
+
+% ===========================================================================
+\section{Introduction}
+\subsection{Contexte}
+Les messages courts, comme les commentaires, les avis ou les conversations, portent souvent une émotion en plus de leur contenu. Une analyse de sentiment classique la réduit à une opposition entre positif et négatif. Pourtant, la colère, la peur et la tristesse sont toutes négatives, mais n'appellent pas la même réponse. Or lire à la main des milliers de messages est impossible. Distinguer automatiquement ces émotions peut servir à un service client, pour repérer les messages mécontents, au suivi des réactions à un produit ou à un événement, ou à la modération, pour signaler les échanges agressifs.
+
+\subsection{Problématique}
+La tâche est une \textbf{classification de textes à sept classes} : joie, colère, tristesse, peur, surprise, dégoût et neutre. Les six premières sont les émotions de base d'Ekman~\cite{ekman}. Pour chaque message en anglais, le système prédit une seule émotion dominante et une probabilité pour chaque classe.
+
+La difficulté principale est le \textbf{déséquilibre des classes}. Dans les données d'entraînement, la joie est 30,6 fois plus fréquente que le dégoût. La question qui guide ce travail est donc la suivante :
+\begin{quote}\itshape
+Un modèle de Deep Learning peut-il reconnaître de façon fiable l'émotion dominante d'un court message, y compris les émotions rares ?
+\end{quote}
+
+\subsection{Objectifs}
+\begin{enumerate}
+\item Constituer un corpus documenté, avec des partitions fixées avant toute expérience.
+\item Établir une baseline simple, puis entraîner des modèles de Deep Learning avec PyTorch.
+\item Améliorer ces modèles et mesurer l'effet de chaque changement.
+\item Évaluer avec des métriques adaptées au déséquilibre et quantifier l'incertitude des scores.
+\item Mettre à disposition une application qui signale ses prédictions incertaines.
+\end{enumerate}
+
+Le modèle final, appelé \emph{fusion}, associe trois BiLSTM et trois classifieurs construits sur BERT. Il atteint \textbf{63,65\pc{} de F1 macro} sur le test, contre 55,50\pc{} pour la baseline. La figure~\ref{fig:pipeline} résume la démarche.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\footnotesize,>=Stealth,node distance=5mm and 7mm,
+ b/.style={draw=vert,fill=pale,rounded corners=2pt,align=center,minimum height=10mm,inner sep=4pt}]
+\node[b](go){GoEmotions\\28 étiquettes};
+\node[b,right=of go](ek){Regroupement\\7 classes};
+\node[b,right=of ek](ref){3 modèles de référence\\TF-IDF, BiLSTM, BERT};
+\node[b,right=of ref](ev){Évaluation\\test officiel};
+\node[b,below=9mm of go](ex){MELD et\\EmpatheticDialogues};
+\node[b,right=of ex](en){Corpus enrichi\\44\,729 textes};
+\node[b,right=of en](fa){3 BiLSTM +\\3 têtes contextuelles};
+\node[b,right=of fa](fu){Fusion\\et calibration};
+\node[b,right=of fu,fill=bleu,text=white,draw=bleu](ap){Application\\Gradio};
+\draw[->](go)--(ek);\draw[->](ek)--(ref);\draw[->](ref)--(ev);
+\draw[->](ex)--(en);\draw[->](ek)--(en);\draw[->](en)--(fa);\draw[->](fa)--(fu);
+\draw[->](fu)--(ev);\draw[->](fu)--(ap);
+\end{tikzpicture}
+\caption{Vue d'ensemble du projet.}\label{fig:pipeline}
+\end{figure}
+
+% ===========================================================================
+\section{Données}
+\subsection{Sources et licences}
+Le corpus principal est \textbf{GoEmotions}~\cite{goemotions}, publié par Google Research. Il contient des commentaires Reddit en anglais, annotés manuellement avec 27 émotions et une étiquette neutre. Deux corpus complémentaires servent uniquement à enrichir l'entraînement : \textbf{MELD}~\cite{meld}, des répliques de la série \emph{Friends}, et \textbf{EmpatheticDialogues}~\cite{empathetic}, des situations personnelles décrites par des volontaires.
+
+\begin{table}[H]\centering\small
+\caption{Jeux de données utilisés. Tous sont en anglais et téléchargeables librement.}\label{tab:sources}
+\begin{tabularx}{\textwidth}{lXll}
+\toprule Corpus & Contenu et taille utilisée & Licence & Rôle\\\midrule
+GoEmotions & 54\,263 commentaires Reddit, partitions officielles & CC BY 4.0$^{*}$ & Entraînement, validation, test\\
+MELD & 1\,870 répliques retenues & GPL-3.0 & Entraînement\\
+EmpatheticDialogues & 4\,024 situations retenues, 1\,196 réservées & CC BY-NC 4.0 & Entraînement, test secondaire\\
+\bottomrule\end{tabularx}\\[3pt]
+\footnotesize $^{*}$ Licence des jeux de données du dépôt Google Research. La fiche de proposition indiquait Apache 2.0, licence du code de ce dépôt, également affichée sur Hugging Face.
+\end{table}
+
+La licence d'EmpatheticDialogues interdit l'usage commercial. Le projet s'inscrit dans un cadre pédagogique, et les textes bruts ne sont pas redistribués dans le dépôt. Les scripts téléchargent les fichiers depuis leur source et vérifient leur empreinte SHA-256, ce qui garantit que tout le monde travaille sur les mêmes données.
+
+\subsection{Regroupement des étiquettes}
+Les 27 émotions sont trop nombreuses et trop rares pour certaines. Nous utilisons la table de correspondance d'Ekman fournie avec GoEmotions (annexe~\ref{an:groupes}) et ajoutons la classe neutre. Un commentaire peut porter plusieurs étiquettes :
+\begin{itemize}
+\item si toutes appartiennent au même groupe, il est conservé (\emph{admiration} et \emph{joy} donnent joie) ;
+\item si elles couvrent plusieurs groupes, il est écarté, faute d'émotion dominante unique.
+\end{itemize}
+Cette règle écarte 4\,794 commentaires, soit 8,8\pc{} du corpus.
+
+\tableau{partitions}{Effectifs de GoEmotions avant et après regroupement.}{}
+
+Le découpage est celui des auteurs de GoEmotions. Il est donc \textbf{fixé avant toute expérimentation}, et le code s'arrête si les effectifs changent.
+
+\subsection{Analyse exploratoire}
+\paragraph{Distribution des classes.} La joie et le neutre regroupent 70,9\pc{} des exemples d'entraînement. La peur et le dégoût en représentent chacun moins de 1,5\pc{} (figure~\ref{fig:distribution}).
+
+\begin{figure}[H]\centering\includegraphics[width=.8\textwidth]{distribution.pdf}
+\caption{Exemples d'entraînement par classe, avant et après enrichissement.}\label{fig:distribution}\end{figure}
+
+\paragraph{Longueur des textes.} Les commentaires sont courts : 12 mots en médiane et 32 au maximum. Les longueurs varient peu d'une émotion à l'autre (tableau~\ref{tab:longueurs}). La longueur seule n'aide donc pas à reconnaître une émotion.
+
+\begin{figure}[H]\centering\includegraphics[width=.75\textwidth]{longueurs.pdf}
+\caption{Longueur des commentaires d'entraînement.}\label{fig:longueurs}\end{figure}
+\tableau{longueurs}{Effectif et longueur en mots par émotion, sur l'entraînement.}{}
+
+\paragraph{Qualité des données.} L'examen des textes fait apparaître quatre points :
+\begin{itemize}
+\item 42 textes de validation et 35 textes de test figurent à l'identique dans l'entraînement. Nous mesurons aussi le F1 sans ces 35 textes ;
+\item 22 textes répétés dans l'entraînement portent des étiquettes contradictoires ;
+\item 3\,008 commentaires comptent trois mots ou moins, avec peu d'indices ;
+\item les noms de personnes sont déjà masqués par \texttt{[NAME]}, présent dans 5\,576 textes, et les religions par \texttt{[RELIGION]}. Cette anonymisation vient des auteurs du corpus.
+\end{itemize}
+
+\paragraph{Biais possibles.} Les données viennent d'un seul réseau social et d'une seule langue. Les auteurs de GoEmotions signalent que le public de Reddit est plutôt jeune et masculin, et que tous les annotateurs sont des anglophones d'Inde~\cite{goemotions}. L'étiquette traduit donc une lecture particulière du message, et non l'émotion réelle de son auteur.
+
+\subsection{Enrichissement des classes rares}
+Pour donner plus d'exemples de peur et de dégoût, nous ajoutons 5\,894 textes de MELD et d'EmpatheticDialogues. Pour ce second corpus, une seule description de situation est gardée par dialogue. Les réponses de l'interlocuteur sont ignorées, car leur attribuer l'émotion du narrateur créerait de fausses étiquettes.
+
+Avant l'ajout, les textes sont comparés sous une forme normalisée, sans casse ni ponctuation. Les doublons, les groupes aux étiquettes contradictoires et \textbf{tous les textes présents en validation ou en test} sont retirés, soit 720 lignes de l'entraînement initial. Des plafonds par source et par classe limitent l'apport des classes déjà fréquentes.
+
+\tableau{corpus}{Composition du corpus d'entraînement enrichi.}{}
+Le rapport entre joie et dégoût passe ainsi de 30,6 à 11,7.
+
+\subsection{Prétraitement}
+Le nettoyage reste volontairement léger, car la ponctuation, la négation et les émoticônes portent une partie de l'émotion.
+
+\begin{table}[H]\centering\small
+\caption{Prétraitement par modèle et justification.}\label{tab:pretraitement}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule Modèle & Traitement & Justification\\\midrule
+TF-IDF & Minuscules, mots et bigrammes, suites de \texttt{!} et \texttt{?} conservées, termes présents dans au moins 2 textes & Les bigrammes captent \emph{not happy}. La ponctuation marque l'intensité ou la question.\\
+BiLSTM & Minuscules, ponctuation séparée, contractions découpées, 40 jetons au plus & Rapproche les mots du vocabulaire GloVe : 95,5\pc{} du vocabulaire est couvert. Seuls 19 textes d'entraînement dépassent 40 jetons.\\
+BiLSTM enrichis & Idem, avec \texttt{:)} et \texttt{:(} remplacés par un symbole unique & Évite de couper une émoticône en signes sans signification.\\
+BERT & WordPiece avec casse, 48 jetons au plus & Tokenisation imposée par le modèle pré-entraîné. La casse peut marquer l'insistance.\\
+\bottomrule\end{tabularx}\end{table}
+Nous ne supprimons pas les mots vides : \emph{not} ou \emph{no} en font souvent partie, et les retirer inverserait le sens d'une phrase.
+
+% ===========================================================================
+\section{Méthodologie}
+\subsection{Baseline : TF-IDF et régression logistique}
+Chaque texte devient un vecteur creux de 55\,762 termes, pondérés par $1+\log(\mathrm{tf})$ et par l'IDF. Une régression logistique multinomiale apprend ensuite un score linéaire par classe. Ce modèle s'entraîne rapidement et ses poids s'interprètent directement, mais il ignore l'ordre des mots au-delà des bigrammes. La force de régularisation et la pondération des classes sont choisies sur la validation.
+
+\subsection{BiLSTM avec vecteurs GloVe}
+Le premier réseau lit la phrase dans les deux sens, afin que chaque mot soit représenté avec son contexte :
+\begin{enumerate}
+\item une couche de vecteurs de dimension 50, initialisée avec GloVe~\cite{glove} puis ajustée ;
+\item un LSTM bidirectionnel~\cite{lstm} de 64 unités par sens ;
+\item la concaténation de la moyenne et du maximum des sorties, sans tenir compte du remplissage ;
+\item un dropout de 0,30 et une couche linéaire vers les sept classes.
+\end{enumerate}
+La moyenne résume le ton général, tandis que le maximum retient l'indice le plus fort. Le modèle compte 697\,941 paramètres.
+
+\subsection{BERT avec ajustement du dernier bloc}
+BERT~\cite{bert} fournit des représentations contextuelles pré-entraînées. Nous partons de la version \texttt{bert-base-cased}. Faute de GPU, nous figeons les vecteurs d'entrée et les onze premiers blocs. Le douzième bloc, le \emph{pooler} et le classifieur sont ajustés, soit \textbf{7\,683\,847 paramètres entraînés} sur environ 108 millions.
+
+Deux choix rendent cet entraînement possible sur processeur :
+\begin{itemize}
+\item les sorties du onzième bloc sont calculées une seule fois, puis stockées sur disque en demi-précision ;
+\item dans le dernier bloc, l'attention n'est calculée que pour le jeton \texttt{[CLS]}, seul utilisé par le classifieur. Un test automatique vérifie que le résultat est identique à celui du modèle complet.
+\end{itemize}
+
+\subsection{Modèle principal : la fusion}
+La fusion réunit deux familles de réseaux aux erreurs différentes, l'une fondée sur les mots, l'autre sur BERT (figure~\ref{fig:fusion}).
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\footnotesize,>=Stealth,node distance=6mm and 8mm,
+ b/.style={draw=vert,fill=pale,rounded corners=2pt,align=center,minimum height=10mm,inner sep=4pt}]
+\node[b](t){Texte};
+\node[b,above right=2mm and 8mm of t](w){Mots + GloVe};
+\node[b,right=of w](l){3 BiLSTM\\graines 42, 137, 2026};
+\node[b,right=of l](mw){Moyenne\\$p_{\text{mots}}$};
+\node[b,below right=2mm and 8mm of t](c){BERT figé\\blocs 1 à 11};
+\node[b,right=of c](h){3 têtes contextuelles\\mêmes graines};
+\node[b,right=of h](mc){Moyenne\\$p_{\text{contexte}}$};
+\node[b,right=26mm of l,yshift=-9.5mm](f){Mélange\\$\lambda=0{,}5$};
+\node[b,right=of f](s){Température\\$T=0{,}826$};
+\draw[->](t)|-(w);\draw[->](t)|-(c);\draw[->](w)--(l);\draw[->](l)--(mw);
+\draw[->](c)--(h);\draw[->](h)--(mc);\draw[->](mw)-|(f);\draw[->](mc)-|(f);\draw[->](f)--(s);
+\end{tikzpicture}
+\caption{Architecture de la fusion.}\label{fig:fusion}
+\end{figure}
+
+\paragraph{Branche des mots.} Elle reprend l'architecture du BiLSTM, entraînée sur le corpus enrichi. Utilisée seule, elle forme l'\emph{ensemble léger}, qui fonctionne sans BERT.
+
+\paragraph{Branche contextuelle.} Chaque jeton issu du onzième bloc de BERT est projeté de 768 à 128 dimensions. La phrase est ensuite résumée par la moyenne, le maximum et une somme pondérée par une attention apprise. Cette tête ne compte que 102\,792 paramètres et réutilise les représentations déjà stockées.
+
+\paragraph{Mélange.} Dans chaque famille, les probabilités des trois réseaux sont moyennées, ce qui réduit l'effet du hasard de l'initialisation. Les deux moyennes sont ensuite combinées :
+\begin{equation}
+p = (1-\lambda)\,p_{\text{mots}} + \lambda\,p_{\text{contexte}},\qquad \lambda\in\{0;\,0{,}25;\,0{,}5;\,0{,}75;\,1\}.
+\end{equation}
+
+\subsection{Protocole d'entraînement}
+\paragraph{Perte pondérée.} Tous les réseaux minimisent une entropie croisée où la classe $c$, d'effectif $n_c$, reçoit le poids
+\begin{equation}
+w_c = \left(\frac{\bar n}{n_c}\right)^{\alpha},
+\end{equation}
+avec $\bar n$ l'effectif moyen. Une valeur $\alpha=0$ traite toutes les classes de la même façon et $\alpha=1$ compense entièrement le déséquilibre. Nous utilisons une valeur intermédiaire, pour ne pas donner trop d'importance à quelques exemples rares.
+
+\begin{table}[H]\centering\small
+\caption{Hyperparamètres. Tous les réseaux utilisent AdamW~\cite{adamw}, des lots de 128 et un écrêtage du gradient à 1.}\label{tab:hyper}
+\begin{tabular}{lrrrr}
+\toprule & BiLSTM & BERT & BiLSTM enrichis & Têtes contextuelles\\\midrule
+Taux d'apprentissage & 0,003 & 0,00008 & 0,003 & 0,0015\\
+Dropout & 0,30 & 0,20 & 0,30 & 0,20 et 0,35\\
+Exposant $\alpha$ & 0,50 & 0,50 & 0,32 & 0,32\\
+Époques au maximum & 10 & 5 & 8 & 8\\
+Graines & 42 & 42 & 42, 137, 2026 & 42, 137, 2026\\
+\bottomrule\end{tabular}\end{table}
+
+\paragraph{Changement de domaine.} Une réplique de série ne ressemble pas à un commentaire Reddit. Les textes ajoutés pèsent donc 0,50 dans la perte pendant deux époques, puis 0,20.
+
+\paragraph{Surapprentissage.} Il est limité par le dropout, la décroissance des poids (0,01) et l'arrêt anticipé : l'entraînement s'arrête après deux époques sans progrès du F1 macro de validation, et les poids de la meilleure époque sont conservés.
+
+\subsection{Protocole d'évaluation}
+\paragraph{Métrique principale.} Le \textbf{F1 macro} est la moyenne simple des F1 des sept classes :
+\begin{equation}
+F1_c=\frac{2P_cR_c}{P_c+R_c},\qquad F1_{\text{macro}}=\frac17\sum_{c=1}^{7}F1_c.
+\end{equation}
+Il est adapté au déséquilibre : prédire toujours la joie donnerait 37,50\pc{} d'exactitude sur le test, mais seulement 7,79\pc{} de F1 macro. Nous donnons aussi l'exactitude, la précision et le rappel par classe.
+
+\paragraph{Séparation des rôles.} La validation est coupée en deux parts, sans texte commun :
+\begin{itemize}
+\item 3\,298 exemples pour choisir l'époque et le mélange $\lambda$, selon le critère $0{,}8\,F1_{\text{macro}}+0{,}2\,F1_{\text{rare}}$, où $F1_{\text{rare}}$ est la moyenne des F1 de la peur et du dégoût ;
+\item 1\,648 exemples pour la calibration et le seuil d'avertissement.
+\end{itemize}
+Aucun réglage n'est choisi sur le test.
+
+\paragraph{Incertitude.} Les intervalles de confiance viennent de 2\,000 tirages \emph{bootstrap}~\cite{bootstrap} du test. Chaque tirage est commun à tous les modèles, ce qui permet de comparer leurs écarts.
+
+\paragraph{Calibration.} Une probabilité de 80\pc{} devrait être correcte huit fois sur dix. Nous ajustons une température~\cite{calibration} $T$, qui remplace $p_c$ par $p_c^{1/T}/\sum_k p_k^{1/T}$ sans changer la classe prédite. L'erreur de calibration attendue (ECE) mesure l'écart moyen entre confiance et exactitude sur dix intervalles.
+
+% ===========================================================================
+\section{Résultats}
+\subsection{Comparaison des modèles}
+Tous les modèles sont évalués sur les mêmes 4\,968 commentaires de test.
+\tableau{comparaison}{F1 macro et exactitude en \%. L'écart est la différence de F1 macro avec la baseline, en points.}{}
+
+La fusion dépasse la baseline de 8,16 points, avec un intervalle à 95\pc{} de 6,23 à 10,12 points. Son avance sur BERT est de 3,55 points (1,76 à 5,45). En revanche, l'écart entre BERT et le BiLSTM, de 0,87 point, a un intervalle qui contient zéro ($-1{,}39$ à 2,94) : le test ne permet pas de les départager.
+
+Sans les 35 textes déjà présents dans l'entraînement, la fusion obtient 63,52\pc{} et la baseline 55,36\pc{}. Les doublons n'expliquent donc pas le résultat.
+
+\subsection{Résultats par émotion}
+\tableau{classes}{F1 par émotion sur le test, en \%.}{}
+\tableau{fusion}{Détail de la fusion sur le test, en \%.}{}
+
+La fusion obtient le meilleur F1 pour toutes les classes sauf la peur, mieux reconnue par BERT seul. La joie est la classe la mieux détectée. Le dégoût et la colère restent les plus difficiles.
+
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{confusions.pdf}
+\caption{Matrices de confusion de la baseline et de la fusion. Les nombres sont des effectifs et la couleur suit la proportion de chaque ligne.}\label{fig:confusions}\end{figure}
+
+\subsection{Courbes d'apprentissage}
+La perte et le F1 sont mesurés à chaque époque sur l'entraînement et la validation, sans dropout. Ces courbes viennent d'une seconde exécution avec la même graine, faite sur une autre machine. Les valeurs diffèrent un peu de l'entraînement publié (0,032 au plus), et l'époque retenue peut changer.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.82\textwidth]{courbe_bilstm.png}\\[2pt]
+\includegraphics[width=.82\textwidth]{courbe_bert.png}
+\caption{Courbes du BiLSTM (en haut) et de BERT (en bas). Le trait pointillé indique l'époque retenue.}\label{fig:courbes}\end{figure}
+
+Pour les deux modèles, la perte d'entraînement baisse à chaque époque. La perte de validation du BiLSTM atteint son minimum à l'époque 3, puis remonte de 1,00 à 1,12. Le F1 d'entraînement dépasse alors 77\pc{} quand celui de validation reste sous 61\pc{}. C'est la marque du \textbf{surapprentissage}, que l'arrêt anticipé limite en gardant les poids de la meilleure époque. BERT suit la même évolution, avec un minimum vers les époques 2 à 4.
+
+\begin{figure}[H]\centering\includegraphics[width=.86\textwidth]{courbe_fusion.png}
+\caption{Courbes des six réseaux de la fusion. Un losange marque l'époque retenue pour chaque graine.}\label{fig:courbes_fusion}\end{figure}
+
+Dans la fusion, les têtes contextuelles surapprennent moins : leur perte de validation se stabilise vers 0,90 sans remonter nettement. Elles ont environ sept fois moins de paramètres que les BiLSTM et leurs entrées sont figées.
+
+\subsection{Effet des améliorations testées}
+\paragraph{Réglage de la baseline.} La pondération des classes améliore le F1 pour chaque valeur de $C$.
+\tableau{grille}{F1 macro de validation de la régression logistique, en \%.}{}
+
+\paragraph{Réglage du BiLSTM.} Chaque variante change un seul facteur, sauf la dernière.
+\tableau{ablations}{Variantes du BiLSTM sur la validation. F1 macro en \%.}{}
+La variante sans pondération obtient un F1 de validation supérieur d'un point. La configuration principale avait été fixée avant ces essais. Nous l'avons gardée et n'avons pas évalué les variantes sur le test.
+
+\paragraph{Données supplémentaires.} Un réseau témoin de chaque famille est entraîné sans les données ajoutées, avec la même graine.
+\tableau{temoins}{Effet de l'enrichissement sur la partie de sélection, en \%.}{}
+À graine égale, l'ajout de données \textbf{n'améliore pas le F1 macro} : il baisse de 0,55 point pour le BiLSTM et de 0,39 point pour la tête contextuelle. Le F1 rare progresse pour la première famille et recule pour la seconde. Cette partie ne compte que 48 exemples de peur et 41 de dégoût, ce qui rend ces écarts fragiles.
+
+\paragraph{Fusion des deux familles.} Le mélange à parts égales obtient le meilleur critère.
+\tableau{melange}{Choix du mélange sur la partie de sélection, en \%.}{}
+Sur ces exemples, il dépasse de 2,1 points la meilleure des deux branches. \textbf{Dans nos essais, le gain apparaît avec la combinaison des modèles}, et non avec les données ajoutées seules. Leur effet sur la fusion complète n'a pas été isolé.
+
+\subsection{Calibration et prédictions incertaines}
+\tableau{calibration}{Calibration sur le test. Des valeurs plus faibles sont préférables.}{}
+Pour la fusion, la température améliore les trois mesures. Pour l'ensemble léger, elle réduit à peine la perte logarithmique et augmente l'ECE : la température est ajustée sur la perte, pas sur l'ECE.
+
+\begin{figure}[H]\centering\includegraphics[width=.5\textwidth]{calibration.pdf}
+\caption{Calibration de la fusion sur le test, avant et après ajustement. Seuls les intervalles d'au moins 20 textes sont tracés.}\label{fig:calibration}\end{figure}
+
+Le seuil d'avertissement, fixé sur la validation, est de 70\pc{} de confiance. Sur le test, 2\,497 textes (50,26\pc{}) dépassent ce seuil et \textbf{85,82\pc{} d'entre eux sont bien classés} (intervalle de Wilson : 84,40 à 87,14\pc{}). Pour les autres, l'application affiche une deuxième hypothèse.
+
+% ===========================================================================
+\section{Analyse et discussion}
+\subsection{Analyse d'erreurs}
+La fusion se trompe sur 1\,501 des 4\,968 textes. Pour 965 d'entre eux (64,3\pc{}), la bonne réponse est la deuxième classe proposée. Seules 54 erreurs ont une confiance d'au moins 90\pc{}.
+
+\paragraph{Confusions principales.} Les plus fréquentes concernent la classe neutre : 268 textes de joie et 186 de colère sont classés neutres, et 168 textes neutres sont classés en joie. Pour le dégoût, 35 cas sur 76 sont manqués, dont 16 attribués à la colère et 12 au neutre.
+
+\paragraph{Exemples.} Le tableau~\ref{tab:erreurs} présente des erreurs réelles du test.
+\begin{table}[H]\centering\small
+\caption{Exemples mal classés par la fusion.}\label{tab:erreurs}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash\itshape}Xllr>{\raggedright\arraybackslash}p{4cm}}
+\toprule \normalfont Texte & Annotation & Prédiction & Conf. & Indice observé\\\midrule
+This made me gag lol & Neutre & Joie & 98\pc & Présence de \emph{lol}\\
+Yeah, it's pretty funny how incapable most of them are of actual satire and subtlety. & Colère & Joie & 98\pc & Ironie, mot \emph{funny}\\
+Sorry I forgot you guys beat Pitt. Congrats on your 2 win season. & Joie & Tristesse & 85\pc & Mot \emph{sorry}, moquerie\\
+No no. totally justified & Joie & Colère & 87\pc & Négation répétée\\
+Download it again. & Colère & Neutre & 88\pc & Aucun mot d'émotion\\
+Adapt and overcome & Joie & Neutre & 88\pc & Aucun mot d'émotion\\
+Today is the only day I really hate my job as a dog walker & Dégoût & Colère & 71\pc & Mot \emph{hate}, deux lectures possibles\\
+Oh, it's definitely working and that worries me a lot. & Peur & Joie & 37\pc & Début positif, prédiction incertaine\\
+\bottomrule\end{tabularx}\end{table}
+
+\paragraph{Vérification sur l'ensemble du test.} Quelques exemples ne suffisent pas à établir une cause. Nous avons donc comparé l'exactitude sur des groupes de textes définis par des indices simples.
+\tableau{indices}{Exactitude de la fusion (\%) selon la longueur et les mots présents.}{}
+
+\paragraph{Le modèle reconnaît surtout des mots.} Les 279 textes contenant un remerciement sont tous classés en joie, avec raison dans 97,49\pc{} des cas. Le même mécanisme produit des erreurs : dans l'entraînement, 73\pc{} des textes contenant \emph{sorry} sont étiquetés tristesse. Sur le test, le modèle répond tristesse 62 fois sur 67, dont 17 à tort. Il a appris une association fréquente, sans distinguer une excuse, une condoléance ou une moquerie.
+
+\paragraph{Une émotion exprimée sans mot typique devient neutre.} Le tableau~\ref{tab:etiquettes} revient aux étiquettes d'origine. Dans la classe joie, \emph{gratitude} et \emph{love} s'expriment par quelques formules et sont presque toujours reconnues. À l'inverse, \emph{approval} n'a pas de vocabulaire propre : approuver ressemble souvent à énoncer un fait. Cette seule étiquette est présente dans 101 des 268 confusions entre joie et neutre. La même différence sépare \emph{anger} de \emph{disapproval}. Ces erreurs viennent donc en partie du regroupement, qui réunit des émotions intenses et des opinions modérées.
+\tableau{etiquettes}{Résultats de la fusion selon l'étiquette d'origine, en \%. Un texte compte pour chacune de ses étiquettes.}{}
+
+\paragraph{La composition du sens reste difficile.} L'exactitude passe de 72,59\pc{} à 61,72\pc{} en présence d'une négation. Elle recule aussi de 75,43\pc{} pour les textes les plus courts à 66,05\pc{} au-delà de 20 mots. Un texte long peut contenir plusieurs indices opposés, alors que la moyenne et le maximum utilisés par nos réseaux résument la phrase sans représenter leur articulation. Cette explication reste une hypothèse, car les textes avec négation diffèrent aussi par leur sujet et leurs classes.
+
+\paragraph{Une partie des erreurs dépasse nos modèles.} Les cinq modèles se trompent ensemble sur 868 textes, soit 57,8\pc{} des erreurs de la fusion. Des architectures aussi différentes échouent donc sur les mêmes messages. Certains sont ambigus sans le fil de discussion : rien dans \emph{Download it again} n'indique la colère. D'autres admettent deux lectures, comme \emph{I really hate my job}, entre colère et dégoût. Un modèle plus grand ne suffirait sans doute pas à corriger ces cas.
+
+\subsection{La fusion améliore-t-elle chaque classe ?}
+\begin{figure}[H]\centering\includegraphics[width=.76\textwidth]{ecarts.pdf}
+\caption{Écart de F1 entre la fusion et BERT, avec intervalle à 95\pc. En gris, l'intervalle contient zéro.}\label{fig:ecarts}\end{figure}
+Le gain moyen de 3,55 points n'est pas réparti également.
+\begin{itemize}
+\item \textbf{Dégoût : un gain net de précision.} BERT prédit cette classe 121 fois pour 76 cas réels, dont 82 fausses alertes. La fusion la prédit 79 fois, avec 38 fausses alertes et presque autant de cas retrouvés (41 contre 39). La précision passe de 32,23 à 51,90\pc. Seules 28 des 82 fausses alertes de BERT sont partagées par l'ensemble léger. Les deux types de modèles se trompent donc souvent sur des textes différents, ce que la moyenne des probabilités peut atténuer.
+\item \textbf{Peur : un échange entre rappel et précision.} La fusion retrouve 62 cas sur 80, contre 58, mais produit 42 fausses alertes contre 29. L'influence de la branche des mots est probable : l'ensemble léger prédit la peur 104 fois, contre 87 pour BERT. Le F1 baisse de 2,07 points, avec un intervalle de $-9{,}14$ à 5,31 : le test ne permet pas de conclure à une vraie dégradation.
+\item \textbf{Tristesse et neutre progressent}, avec un intervalle entièrement positif. Pour la colère et la surprise, l'écart n'est pas établi.
+\end{itemize}
+Le choix du modèle dépend donc de l'usage. Pour ne manquer aucun message de peur, le rappel de la fusion est préférable. Pour limiter les fausses alertes sur cette classe, BERT seul reste un bon candidat.
+
+\subsection{Généralisation à un autre type de texte}
+Nous évaluons aussi les modèles sur 1\,196 situations de la partition de test d'EmpatheticDialogues. Ce test ne contient aucun exemple neutre : toute prédiction neutre compte comme une erreur.
+\tableau{externe}{F1 en \% sur les situations d'EmpatheticDialogues.}{}
+Ces textes sont nouveaux, mais \textbf{leur source ne l'est pas pour la fusion}, dont l'entraînement comprend 4\,024 situations du même corpus. Le BiLSTM initial n'a vu que GoEmotions. L'écart mesure donc en partie l'adaptation à ce type de texte et ne prouve pas une généralisation à une source inconnue.
+
+\subsection{Limites et biais}
+La limite principale vient, selon nous, de la \textbf{définition de la tâche} plus que de l'architecture.
+
+\paragraph{Données.} Le groupe joie réunit douze étiquettes, de l'amour à la simple approbation, tandis que le dégoût n'en contient qu'une. Le regroupement crée donc une partie du déséquilibre qu'il faut ensuite corriger. De plus, écarter les émotions mixtes retire des cas difficiles, présents dans les conversations réelles. Enfin, l'annotation décrit la lecture d'un message isolé par des annotateurs d'un même pays : une autre culture pourrait juger certains textes autrement.
+
+\paragraph{Évaluation.}
+\begin{itemize}
+\item Le test ne contient que 80 exemples de peur et 76 de dégoût. L'intervalle du F1 du dégoût est donc large (tableau~\ref{tab:fusion}).
+\item Les résultats des trois modèles de référence sur le test étaient connus avant la conception de la fusion. Ses réglages viennent de la validation, mais le choix de cibler les classes rares a pu en être influencé.
+\item Le bootstrap mesure la variabilité des textes de test, et non celle d'un nouvel entraînement. Une même graine ne donne pas exactement les mêmes poids sur deux machines.
+\end{itemize}
+
+\paragraph{Risques d'usage.} Le modèle décrit des indices linguistiques et ne permet pas de conclure à l'état psychologique de l'auteur. Il ne doit pas servir à surveiller des personnes ou à prendre une décision individuelle, par exemple médicale ou professionnelle. L'anglais et les sources retenues limitent la généralisation à d'autres publics.
+
+\subsection{Pistes d'amélioration}
+Par ordre de priorité, d'après les erreurs observées :
+\begin{enumerate}
+\item \textbf{Annoter plus d'exemples de peur et de dégoût sur Reddit}, pour l'entraînement et surtout pour le test. Sans cela, un progrès de quelques points sur ces classes reste difficile à prouver.
+\item \textbf{Prédire plusieurs émotions par message}, ce qui correspond mieux aux données d'origine et évite d'écarter les textes mixtes.
+\item \textbf{Fournir le message précédent}, puisque certaines erreurs portent sur des textes ambigus hors contexte.
+\item \textbf{Ajuster toutes les couches de BERT sur GPU}, ce que le code permet déjà, et entraîner les six réseaux témoins pour isoler l'effet des données ajoutées.
+\end{enumerate}
+
+% ===========================================================================
+\section{Déploiement}
+\subsection{Architecture}
+La démonstration est une application web \textbf{Gradio}. Elle charge les poids sauvegardés et réalise l'inférence localement, sans appel à un service externe.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\footnotesize,>=Stealth,node distance=8mm and 10mm,
+ b/.style={draw=vert,fill=pale,rounded corners=2pt,align=center,minimum height=11mm,inner sep=5pt}]
+\node[b](n){Navigateur};
+\node[b,right=16mm of n](a){Interface Gradio\\\texttt{app.py}};
+\node[b,right=16mm of a](i){Contrôle et inférence\\\texttt{src/inference.py}};
+\node[b,right=of i](m){Poids entraînés\\\texttt{models/}};
+\node[b,below=of a](j){Journal sans texte\\\texttt{src/journal.py}};
+\draw[->]([yshift=2mm]n.east)--node[above]{texte}([yshift=2mm]a.west);
+\draw[<-]([yshift=-2mm]n.east)--node[below]{scores}([yshift=-2mm]a.west);
+\draw[<->](a)--(i);\draw[->](m)--(i);\draw[->](a)--(j);
+\end{tikzpicture}
+\caption{Architecture de déploiement.}\label{fig:deploiement}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=.49\textwidth]{app_resultat.png}\hfill
+\includegraphics[width=.49\textwidth]{app_incertain.png}
+\caption{Application : prédiction nette à gauche, prédiction signalée comme incertaine à droite.}\label{fig:app}\end{figure}
+
+L'utilisateur saisit un texte, choisit un modèle et obtient les sept probabilités. Un panneau présente la précision, le rappel et le F1 mesurés pour chaque émotion.
+
+\subsection{Choix techniques}
+\begin{itemize}
+\item \textbf{Gradio} fournit à la fois l'interface et une API, en Python, sans développement web séparé.
+\item \textbf{Chargement à la demande} : un modèle est lu à sa première utilisation, puis gardé en mémoire.
+\item \textbf{Poids légers} : le dépôt contient uniquement les couches ajustées de BERT (31~Mo). Une commande les réunit avec le modèle public.
+\item \textbf{Contrôle des entrées} : les textes vides, de plus de 1\,000 caractères, sans lettre latine ou contenant des caractères de contrôle sont refusés avec un message explicite.
+\item \textbf{Journalisation} : chaque requête enregistre la date, le modèle, la durée et l'émotion prédite. Le texte saisi n'est jamais conservé.
+\item \textbf{Docker} : une image contient l'application et les cinq modèles, avec un utilisateur sans privilèges.
+\item \textbf{Version hors ligne} : une page HTML autonome exécute la baseline dans le navigateur.
+\end{itemize}
+
+\subsection{Lancement}
+Après installation des dépendances, une seule commande suffit :
+\begin{lstlisting}
+python app.py                  # ou : docker compose up --build
+\end{lstlisting}
+L'interface est alors disponible à l'adresse \texttt{http://localhost:7860}. Trente tests automatiques vérifient les données, les modèles et l'application. Sept d'entre eux envoient de vraies requêtes à l'API ou contrôlent le journal.
+
+\subsection{Limites}
+\begin{table}[H]\centering\small
+\caption{Temps de calcul par requête, mesuré dans le conteneur Docker sur le processeur d'un PC portable, pour une phrase de six mots.}\label{tab:latence}
+\begin{tabular}{lrrrrr}
+\toprule & TF-IDF & BiLSTM & BERT & Ens.\ léger & Fusion\\\midrule
+Requêtes suivantes (ms) & 1,5 & 1,5 & 33,5 & 3,4 & 39,4\\
+\bottomrule\end{tabular}\end{table}
+\begin{itemize}
+\item \textbf{Latence.} La première requête de la fusion prend environ 5 secondes, le temps de charger BERT. Le transport par l'interface s'ajoute aux durées du tableau. Ces mesures portent sur quelques requêtes et donnent un ordre de grandeur.
+\item \textbf{Ressources.} Le conteneur occupait environ 450~Mo de mémoire après l'essai des cinq modèles. L'image pèse 3,4~Go, dont une grande part pour PyTorch et BERT.
+\item \textbf{Robustesse.} La langue n'est pas détectée : un texte dans une autre langue peut recevoir une prédiction sans valeur. Les réseaux lisent au plus 40 ou 48 jetons et l'application signale la troncature. Aucun test de charge à grande échelle n'a été réalisé.
+\item \textbf{Hébergement.} L'application est exécutée localement. Un script prépare la publication sur Hugging Face Spaces.
+\end{itemize}
+
+% ===========================================================================
+\section{Conclusion}
+Nous nous demandions si un modèle de Deep Learning peut reconnaître de façon fiable l'émotion dominante d'un court message, y compris les émotions rares. \textbf{Notre réponse est : en partie.}
+
+Le Deep Learning apporte un gain réel. La fusion atteint 63,65\pc{} de F1 macro, contre 55,50\pc{} pour la baseline, et l'intervalle de confiance de cet écart exclut zéro. Pour les émotions rares, le bilan est partagé. La peur est retrouvée dans 77,50\pc{} des cas, au prix de fausses alertes. Le dégoût progresse nettement par rapport à BERT, mais son F1 de 52,90\pc{} reste trop faible pour un usage sans contrôle humain.
+
+La fiabilité dépend aussi de la capacité du système à signaler ses doutes. Au-dessus du seuil de 70\pc{} de confiance, 85,82\pc{} des prédictions sont correctes, mais ce seuil ne couvre que la moitié des textes. L'outil convient donc mieux à une aide au tri qu'à une décision automatique.
+
+Ce projet nous laisse trois enseignements. Ajouter des données d'une autre source n'a pas suffi à améliorer les modèles. Combiner des modèles aux erreurs différentes a été plus efficace. Enfin, une métrique moyenne ne suffit pas : seuls les résultats par classe et leurs intervalles montrent ce que le modèle sait vraiment faire. La suite la plus utile serait d'enrichir le test en émotions rares et d'accepter plusieurs émotions par message.
+
+% ===========================================================================
+\newpage
+\appendix
+\section{Répartition des tâches}
+Le travail suit les trois lots de charge équivalente définis dans la fiche de proposition.
+\begin{table}[H]\centering\small
+\caption{Lot confié à chaque membre de l'équipe.}\label{tab:taches}
+\begin{tabularx}{\textwidth}{llX}
+\toprule Membre & Lot & Contenu\\\midrule
+ESSAMIT Taha & A · Données et baseline & Regroupement en sept classes, analyse exploratoire, prétraitement, corpus complémentaires, baseline TF-IDF\\
+HARISS Houssam & B · Modèles de Deep Learning & BiLSTM, ajustement de BERT, variantes testées, têtes contextuelles et fusion\\
+ES SERRAR Achraf & C · Évaluation et déploiement & Métriques, comparaison, courbes d'apprentissage, analyse d'erreurs, application Gradio, Docker, tests et README\\\midrule
+Les trois membres & Commun & Rédaction de la partie du rapport liée à son lot, relecture, préparation et présentation de la soutenance\\
+\bottomrule\end{tabularx}\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Calendrier prévisionnel présenté le 16 décembre 2026.}
+\begin{tabular}{lll}
+\toprule Période & Travail & Livrable\\\midrule
+17--20 décembre & Préparation des données, analyse exploratoire, baseline & Scores de référence\\
+21--25 décembre & BiLSTM puis ajustement de BERT & Modèles entraînés\\
+26--29 décembre & Améliorations, évaluation, analyse d'erreurs & Tableau comparatif\\
+30 déc.--3 janvier & Démonstration Gradio, README, rapport, répétition & Dépôt Git et rapport\\
+4 janvier & Dépôt et soutenance & Projet final\\
+\bottomrule\end{tabular}\end{table}
+
+\paragraph{Évolutions par rapport à la fiche.} BERT était prévu comme modèle principal. Il est resté un modèle de référence, dont seul le dernier bloc a été ajusté faute de GPU, et la fusion est devenue le modèle principal. Les corpus MELD et EmpatheticDialogues, la calibration et le test secondaire ont été ajoutés en cours de projet.
+
+\section{Déclaration d'usage des outils d'IA générative}
+Conformément à l'énoncé, nous déclarons avoir utilisé \textbf{ChatGPT} et \textbf{Claude} comme outils d'assistance pendant ce projet, pour les tâches suivantes :
+\begin{itemize}
+\item \textbf{Code} : aide à l'écriture, à la correction et aux tests, notamment pour les courbes d'apprentissage, l'application et Docker ;
+\item \textbf{Documentation et rapport} : aide à la rédaction, y compris l'analyse et la conclusion, avec l'accord de l'enseignant, à la mise en page en \LaTeX{} et à la production des figures et des tableaux.
+\end{itemize}
+Le sujet, les données et l'approche ont été définis par l'équipe dans la fiche de proposition. Les scores présentés viennent de l'exécution de notre code. L'équipe est responsable de l'ensemble du contenu remis.
+
+\section{Regroupement des étiquettes de GoEmotions}\label{an:groupes}
+\begin{table}[H]\centering\small
+\caption{Correspondance entre les 28 étiquettes et les sept classes.}
+\begin{tabularx}{\textwidth}{lX}
+\toprule Classe & Étiquettes d'origine\\\midrule
+Joie & \emph{joy, amusement, approval, excitement, gratitude, love, optimism, relief, pride, admiration, desire, caring}\\
+Colère & \emph{anger, annoyance, disapproval}\\
+Tristesse & \emph{sadness, disappointment, embarrassment, grief, remorse}\\
+Peur & \emph{fear, nervousness}\\
+Surprise & \emph{surprise, realization, confusion, curiosity}\\
+Dégoût & \emph{disgust}\\
+Neutre & \emph{neutral}\\
+\bottomrule\end{tabularx}\end{table}
+
+\section{Reproduire les résultats}
+Dépôt Git : \url{https://github.com/Houssam265/Emotions-Detection}. Python 3.12 ou 3.13 est recommandé.
+\begin{lstlisting}
+pip install -r requirements.txt               # dépendances
+python -m src.restore_bert                    # restaurer BERT
+python -m unittest discover -s tests -v       # tests automatiques
+python -m src.run --mode last --ablation      # modèles de référence
+python -m src.run --robust                    # ensembles et fusion
+python -m src.curves bilstm bert words context  # courbes
+python docs/latex/generer.py                  # figures et tableaux
+\end{lstlisting}
+Les données sont téléchargées à la première utilisation. Les poids sont fournis dans \texttt{models/} et leurs empreintes dans \texttt{results/poids\_sha256.json}. L'option \texttt{-{}-restart} de \texttt{src.run} réentraîne les modèles de référence déjà présents.
+
+\renewcommand{\refname}{Références bibliographiques}
+\begin{thebibliography}{99}\small
+\bibitem{ekman} P. Ekman. An argument for basic emotions. \emph{Cognition and Emotion}, 6(3--4), 1992.
+\bibitem{goemotions} D. Demszky, D. Movshovitz-Attias, J. Ko, A. Cowen, G. Nemade, S. Ravi. GoEmotions: A Dataset of Fine-Grained Emotions. \emph{ACL}, 2020. \url{https://aclanthology.org/2020.acl-main.372/}
+\bibitem{meld} S. Poria et al. MELD: A Multimodal Multi-Party Dataset for Emotion Recognition in Conversations. \emph{ACL}, 2019. \url{https://aclanthology.org/P19-1050/}
+\bibitem{empathetic} H. Rashkin, E. M. Smith, M. Li, Y.-L. Boureau. Towards Empathetic Open-domain Conversation Models: a New Benchmark and Dataset. \emph{ACL}, 2019. \url{https://aclanthology.org/P19-1534/}
+\bibitem{glove} J. Pennington, R. Socher, C. Manning. GloVe: Global Vectors for Word Representation. \emph{EMNLP}, 2014. \url{https://aclanthology.org/D14-1162/}
+\bibitem{lstm} S. Hochreiter, J. Schmidhuber. Long Short-Term Memory. \emph{Neural Computation}, 9(8), 1997.
+\bibitem{bert} J. Devlin, M.-W. Chang, K. Lee, K. Toutanova. BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding. \emph{NAACL}, 2019. \url{https://aclanthology.org/N19-1423/}
+\bibitem{adamw} I. Loshchilov, F. Hutter. Decoupled Weight Decay Regularization. \emph{ICLR}, 2019. \url{https://arxiv.org/abs/1711.05101}
+\bibitem{calibration} C. Guo, G. Pleiss, Y. Sun, K. Weinberger. On Calibration of Modern Neural Networks. \emph{ICML}, 2017. \url{https://arxiv.org/abs/1706.04599}
+\bibitem{bootstrap} B. Efron, R. Tibshirani. \emph{An Introduction to the Bootstrap}. Chapman \& Hall, 1993.
+\end{thebibliography}
+\end{document}

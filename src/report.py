@@ -455,8 +455,12 @@ def generate():
             cfg=run["config"]
             r.h(SHORT[key]+"   /   meilleure époque "+str(cfg["best_epoch"]))
             r.p(f"Taux d’apprentissage {decimal(cfg['lr'],5)}   ·   dropout {decimal(cfg['dropout'],2)}   ·   lot de {cfg['batch']}   ·   F1 validation {pct(cfg['dev_f1'])}")
+            replayed = RESULTS / "curves" / f"{key}.json"
+            if "dev_loss" not in run["history"][0] and replayed.exists():
+                again = json.loads(replayed.read_text(encoding="utf8"))["config"]
+                r.p(f"Courbes d’une nouvelle exécution, même graine : époque {again['best_epoch']}, F1 validation {pct(again['dev_f1'])}.")
             r.chart("courbe_"+key,173)
-        r.p("Les pointillés indiquent l’époque retenue. Une baisse de la perte d’entraînement accompagnée d’un recul du F1 de validation peut indiquer un surapprentissage.")
+        r.p("Les pointillés indiquent l’époque retenue. Une perte de validation qui remonte pendant que la perte d’entraînement continue de baisser signale un surapprentissage. L’arrêt anticipé conserve les poids de la meilleure époque.")
 
     if enriched:
         rare_classes(r, runs, ci["fusion"])

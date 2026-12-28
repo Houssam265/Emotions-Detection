@@ -1,0 +1,11 @@
+\begin{tabular}{lrrrrr}
+\toprule
+Variante & Taux & Dropout & $\alpha$ & Époque & F1 val. \\
+\midrule
+Configuration principale & 0,003 & 0,30 & 0,5 & 4 & 60,13 \\
+Sans pondération des classes & 0,003 & 0,30 & 0,0 & 4 & 61,13 \\
+Taux d'apprentissage réduit & 0,002 & 0,30 & 0,5 & 4 & 59,44 \\
+Dropout réduit & 0,003 & 0,15 & 0,5 & 2 & 58,90 \\
+Trois changements combinés & 0,002 & 0,15 & 0,0 & 4 & 60,51 \\
+\bottomrule
+\end{tabular}

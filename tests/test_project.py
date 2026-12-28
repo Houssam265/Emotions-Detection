@@ -61,7 +61,7 @@ class InferenceTests(unittest.TestCase):
     def test_models(self):
         for name in available():
             with self.subTest(name=name):
-                scores, _ = classify("I am so happy today!", name)
+                scores, _, _ = classify("I am so happy today!", name)
                 self.assertEqual(tuple(scores), FR)
                 self.assertAlmostEqual(sum(scores.values()), 1, places=5)
                 self.assertGreaterEqual(min(scores.values()), 0)
@@ -75,14 +75,35 @@ class InferenceTests(unittest.TestCase):
             references = predictions(name)
             with self.subTest(name=name):
                 for i in (3, 274, 1544, 3717, 4901):
-                    scores, _ = classify(x[i], name)
+                    scores, _, _ = classify(x[i], name)
                     self.assertEqual(FR.index(max(scores, key=scores.get)), references[ids[i]][1])
 
     def test_truncation_is_reported(self):
         for name in set(available()).intersection({"bilstm","bert","fusion","robust"}):
             with self.subTest(name=name):
-                _, note = classify("I feel great today. " * 24, name)
+                _, note, _ = classify("I feel great today. " * 24, name)
                 self.assertTrue(note)
+
+    def test_uncertainty_flag(self):
+        for name in set(available()).intersection({"fusion", "robust"}):
+            threshold = reports(extended=True)[name]["config"]["threshold"]
+            for text in ("I am so happy today!", "Maybe that is fine."):
+                with self.subTest(name=name, text=text):
+                    scores, note, uncertain = classify(text, name)
+                    self.assertEqual(uncertain, max(scores.values()) < threshold)
+                    self.assertEqual(uncertain, "incertaine" in note)
+
+    @unittest.skipUnless(TORCH, "PyTorch requis")
+    def test_measure_matches_pytorch(self):
+        import torch
+        from src.training import measure
+        torch.manual_seed(3)
+        logits, y = torch.randn(40, 7), torch.arange(40) % 7
+        weights = torch.rand(7) + .1
+        loss, f1 = measure(logits.softmax(-1).numpy(), y.numpy(), weights)
+        expected = torch.nn.functional.cross_entropy(logits, y, weight=weights).item()
+        self.assertAlmostEqual(loss, expected, places=5)
+        self.assertAlmostEqual(f1, macro(y.numpy(), logits.argmax(1).numpy()))
 
     @unittest.skipUnless(TORCH, "PyTorch requis")
     def test_bilstm(self):
