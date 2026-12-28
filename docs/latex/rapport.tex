@@ -364,22 +364,25 @@ Oh, it's definitely working and that worries me a lot. & Peur & Joie & 37\pc & D
 \paragraph{Vérification sur l'ensemble du test.} Quelques exemples ne suffisent pas à établir une cause. Nous avons donc comparé l'exactitude sur des groupes de textes définis par des indices simples.
 \tableau{indices}{Exactitude de la fusion (\%) selon la longueur et les mots présents.}{}
 
-Trois constats en ressortent :
-\begin{itemize}
-\item \textbf{Le modèle s'appuie fortement sur certains mots.} Les 279 textes contenant un remerciement sont tous classés en joie, avec raison dans 97,49\pc{} des cas. Les textes contenant \emph{sorry} sont classés en tristesse 62 fois sur 67, dont 17 fois à tort.
-\item \textbf{La négation reste difficile} : l'exactitude passe de 72,59\pc{} à 61,72\pc{}.
-\item \textbf{Les textes plus longs ne sont pas mieux classés.} L'exactitude recule de 75,43\pc{} pour les plus courts à 66,05\pc{} au-delà de 20 mots.
-\end{itemize}
+\paragraph{Le modèle reconnaît surtout des mots.} Les 279 textes contenant un remerciement sont tous classés en joie, avec raison dans 97,49\pc{} des cas. Le même mécanisme produit des erreurs : dans l'entraînement, 73\pc{} des textes contenant \emph{sorry} sont étiquetés tristesse. Sur le test, le modèle répond tristesse 62 fois sur 67, dont 17 à tort. Il a appris une association fréquente, sans distinguer une excuse, une condoléance ou une moquerie.
+
+\paragraph{Une émotion exprimée sans mot typique devient neutre.} Le tableau~\ref{tab:etiquettes} revient aux étiquettes d'origine. Dans la classe joie, \emph{gratitude} et \emph{love} s'expriment par quelques formules et sont presque toujours reconnues. À l'inverse, \emph{approval} n'a pas de vocabulaire propre : approuver ressemble souvent à énoncer un fait. Cette seule étiquette est présente dans 101 des 268 confusions entre joie et neutre. La même différence sépare \emph{anger} de \emph{disapproval}. Ces erreurs viennent donc en partie du regroupement, qui réunit des émotions intenses et des opinions modérées.
+\tableau{etiquettes}{Résultats de la fusion selon l'étiquette d'origine, en \%. Un texte compte pour chacune de ses étiquettes.}{}
+
+\paragraph{La composition du sens reste difficile.} L'exactitude passe de 72,59\pc{} à 61,72\pc{} en présence d'une négation. Elle recule aussi de 75,43\pc{} pour les textes les plus courts à 66,05\pc{} au-delà de 20 mots. Un texte long peut contenir plusieurs indices opposés, alors que la moyenne et le maximum utilisés par nos réseaux résument la phrase sans représenter leur articulation. Cette explication reste une hypothèse, car les textes avec négation diffèrent aussi par leur sujet et leurs classes.
+
+\paragraph{Une partie des erreurs dépasse nos modèles.} Les cinq modèles se trompent ensemble sur 868 textes, soit 57,8\pc{} des erreurs de la fusion. Des architectures aussi différentes échouent donc sur les mêmes messages. Certains sont ambigus sans le fil de discussion : rien dans \emph{Download it again} n'indique la colère. D'autres admettent deux lectures, comme \emph{I really hate my job}, entre colère et dégoût. Un modèle plus grand ne suffirait sans doute pas à corriger ces cas.
 
 \subsection{La fusion améliore-t-elle chaque classe ?}
-% Interprétation reprise du rapport précédent de l'équipe.
 \begin{figure}[H]\centering\includegraphics[width=.76\textwidth]{ecarts.pdf}
 \caption{Écart de F1 entre la fusion et BERT, avec intervalle à 95\pc. En gris, l'intervalle contient zéro.}\label{fig:ecarts}\end{figure}
-La moyenne masque des différences entre les émotions.
+Le gain moyen de 3,55 points n'est pas réparti également.
 \begin{itemize}
-\item \textbf{Dégoût.} La fusion retrouve 41 cas sur 76, contre 39 pour BERT. Elle produit 38 fausses alertes, contre 82 pour BERT. La réduction des fausses alertes explique une grande partie du gain de F1.
-\item \textbf{Peur.} La fusion retrouve 62 cas sur 80, contre 58 pour BERT, mais produit 42 fausses alertes contre 29. Le rappel augmente, mais la perte de précision fait baisser le F1. L'intervalle, de $-9{,}14$ à 5,31 points, ne permet pas de conclure.
+\item \textbf{Dégoût : un gain net de précision.} BERT prédit cette classe 121 fois pour 76 cas réels, dont 82 fausses alertes. La fusion la prédit 79 fois, avec 38 fausses alertes et presque autant de cas retrouvés (41 contre 39). La précision passe de 32,23 à 51,90\pc. Seules 28 des 82 fausses alertes de BERT sont partagées par l'ensemble léger. Les deux types de modèles se trompent donc souvent sur des textes différents, ce que la moyenne des probabilités peut atténuer.
+\item \textbf{Peur : un échange entre rappel et précision.} La fusion retrouve 62 cas sur 80, contre 58, mais produit 42 fausses alertes contre 29. L'influence de la branche des mots est probable : l'ensemble léger prédit la peur 104 fois, contre 87 pour BERT. Le F1 baisse de 2,07 points, avec un intervalle de $-9{,}14$ à 5,31 : le test ne permet pas de conclure à une vraie dégradation.
+\item \textbf{Tristesse et neutre progressent}, avec un intervalle entièrement positif. Pour la colère et la surprise, l'écart n'est pas établi.
 \end{itemize}
+Le choix du modèle dépend donc de l'usage. Pour ne manquer aucun message de peur, le rappel de la fusion est préférable. Pour limiter les fausses alertes sur cette classe, BERT seul reste un bon candidat.
 
 \subsection{Généralisation à un autre type de texte}
 Nous évaluons aussi les modèles sur 1\,196 situations de la partition de test d'EmpatheticDialogues. Ce test ne contient aucun exemple neutre : toute prédiction neutre compte comme une erreur.
@@ -387,7 +390,9 @@ Nous évaluons aussi les modèles sur 1\,196 situations de la partition de test 
 Ces textes sont nouveaux, mais \textbf{leur source ne l'est pas pour la fusion}, dont l'entraînement comprend 4\,024 situations du même corpus. Le BiLSTM initial n'a vu que GoEmotions. L'écart mesure donc en partie l'adaptation à ce type de texte et ne prouve pas une généralisation à une source inconnue.
 
 \subsection{Limites et biais}
-\paragraph{Données.} Le groupe joie inclut aussi admiration, approbation et gratitude. Le regroupement simplifie l'apprentissage mais élargit le sens de certaines étiquettes. L'exclusion des émotions mixtes rend le corpus moins représentatif des conversations réelles. L'ironie et les références à un message précédent restent difficiles à interpréter.
+La limite principale vient, selon nous, de la \textbf{définition de la tâche} plus que de l'architecture.
+
+\paragraph{Données.} Le groupe joie réunit douze étiquettes, de l'amour à la simple approbation, tandis que le dégoût n'en contient qu'une. Le regroupement crée donc une partie du déséquilibre qu'il faut ensuite corriger. De plus, écarter les émotions mixtes retire des cas difficiles, présents dans les conversations réelles. Enfin, l'annotation décrit la lecture d'un message isolé par des annotateurs d'un même pays : une autre culture pourrait juger certains textes autrement.
 
 \paragraph{Évaluation.}
 \begin{itemize}
@@ -399,13 +404,13 @@ Ces textes sont nouveaux, mais \textbf{leur source ne l'est pas pour la fusion},
 \paragraph{Risques d'usage.} Le modèle décrit des indices linguistiques et ne permet pas de conclure à l'état psychologique de l'auteur. Il ne doit pas servir à surveiller des personnes ou à prendre une décision individuelle, par exemple médicale ou professionnelle. L'anglais et les sources retenues limitent la généralisation à d'autres publics.
 
 \subsection{Pistes d'amélioration}
-\begin{itemize}
-\item Constituer un test plus riche en exemples de peur et de dégoût.
-\item Entraîner les six réseaux témoins, pour isoler l'effet des données ajoutées sur la fusion complète.
-\item Ajuster toutes les couches de BERT sur GPU. Le code et le notebook Colab le permettent déjà.
-\item Prédire plusieurs émotions par message, pour ne plus écarter les textes mixtes.
-\item Annoter un corpus en français ou en darija avant tout usage dans ces langues.
-\end{itemize}
+Par ordre de priorité, d'après les erreurs observées :
+\begin{enumerate}
+\item \textbf{Annoter plus d'exemples de peur et de dégoût sur Reddit}, pour l'entraînement et surtout pour le test. Sans cela, un progrès de quelques points sur ces classes reste difficile à prouver.
+\item \textbf{Prédire plusieurs émotions par message}, ce qui correspond mieux aux données d'origine et évite d'écarter les textes mixtes.
+\item \textbf{Fournir le message précédent}, puisque certaines erreurs portent sur des textes ambigus hors contexte.
+\item \textbf{Ajuster toutes les couches de BERT sur GPU}, ce que le code permet déjà, et entraîner les six réseaux témoins pour isoler l'effet des données ajoutées.
+\end{enumerate}
 
 % ===========================================================================
 \section{Déploiement}
@@ -468,12 +473,13 @@ Requêtes suivantes (ms) & 1,5 & 1,5 & 33,5 & 3,4 & 39,4\\
 
 % ===========================================================================
 \section{Conclusion}
-% Conclusions reprises du rapport précédent de l'équipe. À relire et à formuler avec vos mots (énoncé, 5.7).
-Ce projet cherchait à reconnaître sept émotions dans des messages courts malgré un fort déséquilibre des classes. La fusion atteint 63,65\pc{} de F1 macro et 69,79\pc{} d'exactitude, contre 55,50\pc{} et 63,31\pc{} pour la baseline.
+Nous nous demandions si un modèle de Deep Learning peut reconnaître de façon fiable l'émotion dominante d'un court message, y compris les émotions rares. \textbf{Notre réponse est : en partie.}
 
-Elle réduit les fausses alertes de dégoût. Pour la peur, le gain de rappel se paie par une baisse de précision. Les données supplémentaires seules ne suffisent pas à améliorer le F1 macro : le système final combine plusieurs graines et deux familles de réseaux.
+Le Deep Learning apporte un gain réel. La fusion atteint 63,65\pc{} de F1 macro, contre 55,50\pc{} pour la baseline, et l'intervalle de confiance de cet écart exclut zéro. Pour les émotions rares, le bilan est partagé. La peur est retrouvée dans 77,50\pc{} des cas, au prix de fausses alertes. Le dégoût progresse nettement par rapport à BERT, mais son F1 de 52,90\pc{} reste trop faible pour un usage sans contrôle humain.
 
-Les probabilités calibrées restent des estimations, et l'application signale les cas incertains. Une évaluation complémentaire devrait cibler la peur, le dégoût et les messages mêlant plusieurs émotions.
+La fiabilité dépend aussi de la capacité du système à signaler ses doutes. Au-dessus du seuil de 70\pc{} de confiance, 85,82\pc{} des prédictions sont correctes, mais ce seuil ne couvre que la moitié des textes. L'outil convient donc mieux à une aide au tri qu'à une décision automatique.
+
+Ce projet nous laisse trois enseignements. Ajouter des données d'une autre source n'a pas suffi à améliorer les modèles. Combiner des modèles aux erreurs différentes a été plus efficace. Enfin, une métrique moyenne ne suffit pas : seuls les résultats par classe et leurs intervalles montrent ce que le modèle sait vraiment faire. La suite la plus utile serait d'enrichir le test en émotions rares et d'accepter plusieurs émotions par message.
 
 % ===========================================================================
 \newpage
@@ -507,7 +513,7 @@ Les trois membres & Commun & Rédaction de la partie du rapport liée à son lot
 Conformément à l'énoncé, nous déclarons avoir utilisé \textbf{ChatGPT} et \textbf{Claude} comme outils d'assistance pendant ce projet, pour les tâches suivantes :
 \begin{itemize}
 \item \textbf{Code} : aide à l'écriture, à la correction et aux tests, notamment pour les courbes d'apprentissage, l'application et Docker ;
-\item \textbf{Documentation et rapport} : aide à la rédaction, à la mise en page en \LaTeX{} et à la production des figures et des tableaux.
+\item \textbf{Documentation et rapport} : aide à la rédaction, y compris l'analyse et la conclusion, avec l'accord de l'enseignant, à la mise en page en \LaTeX{} et à la production des figures et des tableaux.
 \end{itemize}
 Le sujet, les données et l'approche ont été définis par l'équipe dans la fiche de proposition. Les scores présentés viennent de l'exécution de notre code. L'équipe est responsable de l'ensemble du contenu remis.
 

@@ -16,7 +16,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from src.data import CLASSES, FR, RESULTS, read
+from src.data import CLASSES, FR, RAW, RESULTS, read
 from src.figures import AMBER, DARK, TEAL
 
 FIG, TAB = HERE / "figures", HERE / "tableaux"
@@ -210,6 +210,23 @@ for label, pattern in (("Remerciement (\\emph{thanks, thank you})", r"\bthank(s|
     guess = [pred[u]["prediction"] for u, m in zip(ids, mask) if m]
     print(label, {c: guess.count(c) for c in CLASSES})
 table("indices", "lrrr", ["Sous-ensemble du test", "Textes", "Exactitude", "Reste du test"], rows)
+names = (RAW / "emotions.txt").read_text(encoding="utf8").splitlines()
+origin = {}
+for line in (RAW / "test.tsv").read_text(encoding="utf8").split("\n"):
+    if line:
+        _, codes, uid = line.rstrip("\r").rsplit("\t", 2)
+        origin[uid] = [names[int(i)] for i in codes.split(",")]
+rows = []
+for group, members in (("Joie", ("gratitude", "love", "amusement", "admiration", "caring", "approval")),
+                       ("Colère", ("anger", "annoyance", "disapproval")),
+                       ("Tristesse", ("remorse", "sadness", "disappointment")),
+                       ("Surprise", ("curiosity", "surprise", "realization"))):
+    for name in members:
+        mask = np.array([name in origin[u] for u in ids])
+        neutral = np.mean([pred[u]["prediction"] == "neutral" for u, m in zip(ids, mask) if m])
+        rows.append([group, rf"\emph{{{name}}}", int(mask.sum()), pct(ok[mask].mean(), 1), pct(neutral, 1)])
+    rows.append("-")
+table("etiquettes", "llrrr", ["Classe", "Étiquette d'origine", "Textes", "Bien classés", "Classés neutres"], rows[:-1])
 wrong = [pred[u] for u in ids if pred[u]["prediction"] != pred[u]["reference"]]
 second = sum(sorted(CLASSES, key=lambda c: -float(r[c]))[1] == r["reference"] for r in wrong)
 print("erreurs", len(wrong), "bonne réponse en deuxième", second, "confiance >= 0,9",
