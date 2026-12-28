@@ -1,0 +1,11 @@
+\begin{tabular}{lrrrrr}
+\toprule
+Modèle & Validation & Test & IC à 95\,\% (test) & Exactitude & Écart \\
+\midrule
+TF-IDF + rég. logistique & 55,60 & 55,50 & 53,16 à 57,68 & 63,31 & -- \\
+BiLSTM + GloVe & 60,13 & 59,23 & 56,94 à 61,42 & 66,14 & $+$3,73 \\
+BERT (dernier bloc) & 58,18 & 60,10 & 57,89 à 62,07 & 67,23 & $+$4,61 \\
+Ensemble léger & 61,04 & 60,43 & 58,10 à 62,52 & 67,09 & $+$4,93 \\
+\textbf{Fusion} & \textbf{64,12} & \textbf{63,65} & \textbf{61,33 à 65,68} & \textbf{69,79} & \textbf{$+$8,16} \\
+\bottomrule
+\end{tabular}
