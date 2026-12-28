@@ -14,7 +14,7 @@ ES SERRAR Achraf · ESSAMIT Taha · HARISS Houssam
 
 Le projet prédit une classe dominante parmi joie, colère, tristesse, peur, surprise, dégoût et neutre à partir d'un message court en anglais. La fusion et l’ensemble léger utilisent des scores calibrés sur une partie de la validation. Les trois modèles de référence conservent leurs scores bruts. Ces prédictions ne permettent pas de déduire l’état psychologique de l’auteur.
 
-[Lire le rapport complet (PDF)](docs/Rapport.pdf) · Les cinq modèles, les données supplémentaires, la calibration et le test externe.
+[Lire le rapport complet (PDF)](docs/latex/rapport.pdf) · Les cinq modèles, les données supplémentaires, la calibration et le test externe.
 
 ## Démonstration
 
@@ -129,7 +129,7 @@ python -m src.curves bilstm bert words context
 
 Les réseaux utilisent la graine 42, la pondération inverse de la racine des effectifs et une patience de deux époques. Trois essais complémentaires du BiLSTM font varier un seul réglage, puis un quatrième combine ces modifications. Ces essais ne consultent pas le test. Les résultats peuvent varier selon la plateforme. En mode local, BERT met en cache les sorties des onze premiers blocs en float16 sous `data/bert11_*.npy`. Prévoir plusieurs Go libres. Les noms des caches dépendent des identifiants de jetons et de la révision de BERT.
 
-`python -m src.report` régénère uniquement le rapport à partir des résultats disponibles. La commande `python -m src.build` recalcule également les graphiques, la démo HTML et les archives.
+Le rapport est rédigé en LaTeX dans [docs/latex/rapport.tex](docs/latex/rapport.tex). `python docs/latex/generer.py` recalcule ses figures et ses tableaux à partir des résultats, puis `latexmk -pdf rapport.tex` le compile depuis `docs/latex/`. La commande `python -m src.build` régénère les graphiques, la démo HTML et les archives.
 
 ## Déploiement
 
