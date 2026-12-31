@@ -12,9 +12,9 @@ ENSA Tétouan · 3e année GI · Deep Learning 2026–2027 · Pr. Y. EL YOUNOUSS
 
 ES SERRAR Achraf · ESSAMIT Taha · HARISS Houssam
 
-Le projet prédit une classe dominante parmi joie, colère, tristesse, peur, surprise, dégoût et neutre à partir d'un message court en anglais. La fusion et l’ensemble léger utilisent des scores calibrés sur une partie de la validation. Les trois modèles de référence conservent leurs scores bruts. Ces prédictions ne permettent pas de déduire l’état psychologique de l’auteur.
+Le projet prédit une classe dominante parmi joie, colère, tristesse, peur, surprise, dégoût et neutre à partir d'un message court en anglais. Les deux fusions et l’ensemble léger utilisent des scores calibrés sur une partie de la validation. Les trois modèles de référence conservent leurs scores bruts. Ces prédictions ne permettent pas de déduire l’état psychologique de l’auteur.
 
-[Lire le rapport complet (PDF)](docs/latex/rapport.pdf) · Les cinq modèles, les données supplémentaires, la calibration et le test externe.
+[Lire le rapport complet (PDF)](docs/latex/rapport.pdf) · Les six configurations, les données supplémentaires, la calibration et le test externe.
 
 ## Démonstration
 
@@ -33,16 +33,34 @@ python app.py
 
 Sous Windows, si l'activation est désactivée, la commande directe est `.\.venv\Scripts\python.exe app.py`. Sous Linux, activer l'environnement avec `source .venv/bin/activate`. Python 3.12 ou 3.13 recommandé. Utiliser l'adresse locale affichée par Gradio. La démo refuse les textes vides, les symboles seuls et les entrées de plus de 1 000 caractères. Elle signale les troncatures des réseaux. La langue anglaise est attendue sans détection automatique.
 
+### Explorer une prédiction
+
+**Avant la soutenance**, lancer une première analyse et laisser le serveur ouvert. Les modèles sont chargés à la demande. Lors d’un essai local à froid avec les tests en parallèle, la première requête a pris environ 74 secondes, puis les trois suivantes moins d’une seconde chacune. La durée dépend de la machine.
+
+1. Sélectionner une phrase et cliquer sur **Analyser**. La fusion mixte est sélectionnée par défaut lorsque BERT est disponible.
+2. **Comparer les modèles** présente les deux premières hypothèses de chaque configuration sur la même phrase. **Influence des mots** retire séparément chaque occurrence parmi les douze premiers mots et affiche les six variations les plus fortes. Une variation positive indique que la suppression diminue le score initial. Le contexte et la grammaire changent aussi.
+3. Ouvrir **Fiabilité par émotion** pour lire la matrice de confusion et simuler un seuil sur les prédictions enregistrées. Le curseur ne change aucun réglage du modèle.
+
 ## Résultats de la version enrichie
 
-La fusion retenue sur la validation donne le même poids aux prédictions des trois BiLSTM réunis et à celles des trois classifieurs utilisant BERT. Le tableau couvre les **4 968 commentaires de test**, y compris les prédictions signalées comme incertaines.
+La fusion arithmétique initiale donne le même poids aux prédictions des trois BiLSTM réunis et à celles des trois classifieurs utilisant BERT. Le tableau couvre les **4 968 commentaires de test**, y compris les prédictions signalées comme incertaines.
 
 | Modèle | F1 macro | Exactitude | F1 peur (80 textes) | F1 dégoût (76 textes) |
 | --- | ---: | ---: | ---: | ---: |
+| TF-IDF | 55,50 % | 63,31 % | 58,06 % | 45,64 % |
 | BiLSTM initial | 59,23 % | 66,14 % | 60,20 % | 50,29 % |
-| BERT initial | 60,10 % | 67,23 % | **69,46 %** | 39,59 % |
+| BERT initial | 60,10 % | 67,23 % | 69,46 % | 39,59 % |
 | Ensemble léger | 60,43 % | 67,09 % | 60,87 % | 50,00 % |
-| Fusion | **63,65 %** | **69,79 %** | 67,39 % | **52,90 %** |
+| Fusion arithmétique | 63,65 % | 69,79 % | 67,39 % | **52,90 %** |
+| Fusion mixte | 63,65 % | **69,87 %** | **70,11 %** | 50,68 % |
+
+**Comparaison des deux fusions.** La fusion mixte utilise les mêmes six réseaux. Une [grille de 48 réglages](results/logpool_selection.json) sur les 3 298 exemples de sélection retient 50 % de poids contextuel, une interpolation logarithmique à 25 % entre les moyennes arithmétique et géométrique, et une correction de fréquence d’exposant 0,05. La température et le seuil sont ensuite fixés sur les 1 648 autres exemples. Le F1 macro sur toute la validation passe de 64,12 % à 64,81 %. Sur le test, l’intervalle bootstrap à 95 % de l’écart va de −0,81 à +0,77 point. Aucun gain global de F1 n’est établi. Le test avait déjà servi à évaluer la première version.
+
+Sur le test externe à six classes, le F1 macro passe de 63,69 % à 65,39 %. Sur GoEmotions, l’ECE passe de 1,93 % à 1,57 %. Avec le seuil de 65 % de la fusion mixte, 2 839 textes sur 4 968 sont retenus et 83,76 % de ces prédictions sont correctes.
+
+**Hypothèses à examiner.** Pour chaque émotion, le seuil est le quantile conforme des scores bruts sur les exemples de calibration portant cette étiquette, avec une cible de 90 %. Sur le test, la [liste de la fusion mixte](results/coverage.json) contient en moyenne 2,13 classes et inclut la référence dans 91,06 % des cas. Cette mesure concerne la liste entière. La couverture varie selon la classe et le domaine.
+
+### Analyse de la fusion arithmétique
 
 Par rapport au BERT initial, la fusion gagne 3,55 points de F1 macro. Les [2 000 tirages bootstrap appariés](results/bootstrap_all.json) donnent un intervalle à 95 % de +1,76 à +5,45 points pour cet écart. Le gain sur le dégoût est de 13,31 points (intervalle de +4,88 à +21,18). La baisse observée de 2,07 points pour la peur reste incertaine (intervalle de −9,14 à +5,31). Ces intervalles reflètent la variabilité des textes du test, sans mesurer celle d’un nouvel entraînement.
 
@@ -139,7 +157,7 @@ Le rapport est rédigé en LaTeX dans [docs/latex/rapport.tex](docs/latex/rappor
 docker compose up --build
 ```
 
-Ouvrir ensuite http://localhost:7860. L'image contient les cinq modèles et la version CPU de PyTorch. BERT est restauré pendant la construction, qui nécessite Internet. L'application fonctionne ensuite hors ligne, avec un utilisateur sans privilèges. Le port n'est ouvert que sur la machine locale.
+Ouvrir ensuite http://localhost:7860. L'image contient les six configurations et la version CPU de PyTorch. BERT est restauré pendant la construction, qui nécessite Internet. L'application fonctionne ensuite hors ligne, avec un utilisateur sans privilèges. Le port n'est ouvert que sur la machine locale.
 
 ### Hugging Face Spaces
 
@@ -181,6 +199,6 @@ Ces tests démarrent l'application et envoient de vraies requêtes : chaque mod�
 | [BERT-base-cased](https://huggingface.co/google-bert/bert-base-cased) | Apache 2.0 |
 | [Vecteurs GloVe](https://nlp.stanford.edu/projects/glove/) | PDDL, domaine public |
 
-L'ensemble léger et la fusion ont appris sur EmpatheticDialogues. Ce projet les utilise dans un cadre pédagogique et non commercial. Les textes bruts ne sont pas redistribués dans le dépôt.
+L'ensemble léger et les deux fusions ont appris sur EmpatheticDialogues. Ce projet les utilise dans un cadre pédagogique et non commercial. Les textes bruts ne sont pas redistribués dans le dépôt.
 
 La taxonomie simplifiée regroupe par exemple la gratitude et l'admiration avec la joie. Les messages ambigus entre groupes ont été éliminés. Les résultats portent sur des commentaires Reddit en anglais. Le sarcasme, les émoticônes, l'absence de contexte et les différences culturelles limitent leur généralisation.

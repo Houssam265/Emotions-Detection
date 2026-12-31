@@ -45,6 +45,28 @@ class CorpusTests(unittest.TestCase):
 
 
 class ReliabilityTests(unittest.TestCase):
+    def test_prediction_sets(self):
+        from src.coverage import class_cutoffs, coverage_report
+        y = np.repeat(np.arange(7), 10)
+        raw = np.eye(7)[y]
+        limits = class_cutoffs(y, raw)
+        self.assertEqual(limits, [1.0]*7)
+        self.assertEqual(coverage_report(y,raw,limits)["mean_size"],1.)
+        self.assertEqual(class_cutoffs(y[:3],raw[:3]),[0.]*7)
+        with self.assertRaises(ValueError):
+            class_cutoffs(y,raw,1.1)
+
+    def test_coverage_from_predictions(self):
+        from src.coverage import coverage_report
+        if not (RESULTS/"coverage.json").exists():
+            self.skipTest("Évaluation des ensembles absente")
+        _,y,_=read("test")
+        for name,entry in json.loads((RESULTS/"coverage.json").read_text()).get("models",{}).items():
+            with (RESULTS/f"{name}_predictions.csv").open(encoding="utf8") as f:
+                p=np.array([[float(row[c]) for c in CLASSES] for row in csv.DictReader(f)])
+            actual=coverage_report(y,scale(p,1/entry["temperature"]),entry["limits"])
+            self.assertEqual(actual,entry["test"])
+
     @unittest.skipUnless((BUNDLE/"config.json").exists(), "Ensembles non entraînés")
     def test_bundle(self):
         manifest = json.loads((RESULTS/"poids_sha256.json").read_text(encoding="utf8"))
@@ -90,6 +112,22 @@ class ReliabilityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(p,1)
 
+    def test_pool(self):
+        from src.robust import pool
+        from src.reliability import select_log_pool
+        y = np.arange(7)
+        w = np.eye(7)
+        c = np.roll(w,1,axis=1)
+        cfg, trials = select_log_pool(y,w,c,np.ones(7))
+        self.assertEqual(len(trials), 48)
+        self.assertEqual(cfg, max(trials,key=lambda row:row["objective"])["params"])
+        combined = pool(w,c,cfg)
+        self.assertTrue(np.all(np.isfinite(combined)))
+        np.testing.assert_allclose(combined.sum(axis=1),1.)
+        np.testing.assert_array_equal(pool(w,c,dict(context_ratio=.5)), (w+c)/2)
+        with self.assertRaises(ValueError):
+            select_log_pool(y,w,c,np.zeros(7))
+
     def test_metrics_and_choice(self):
         y=np.arange(7)
         p=np.eye(7)
@@ -101,7 +139,7 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(summary(y[:6],p[:6])["f1_macro"],1)
 
     def test_prediction_files(self):
-        for name in ("fusion", "robust"):
+        for name in ("fusion", "robust", "logpool"):
             path = RESULTS/f"{name}.json"
             if not path.exists():
                 continue

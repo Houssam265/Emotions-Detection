@@ -41,12 +41,12 @@ def bootstrap(runs, repeats=2000, *, save=True):
     if "bert" in scores and "bilstm" in scores:
         out["bert"]["vs_bilstm_ci"] = np.quantile(
             scores["bert"]-scores["bilstm"], [.025,.975]).tolist()
-    for name in ("fusion","robust"):
+    for name in ("fusion","robust","logpool"):
         if name in scores:
             out[name]["by_class"] = {
                 label: {"f1_ci": np.quantile(per_class[name][:,i], [.025,.975]).tolist()}
                 for i, label in enumerate(CLASSES)}
-            for ref in ("bert","bilstm"):
+            for ref in (("bert","bilstm","fusion") if name=="logpool" else ("bert","bilstm")):
                 if ref in scores:
                     out[name][f"vs_{ref}_ci"] = np.quantile(
                         scores[name]-scores[ref], [.025,.975]).tolist()

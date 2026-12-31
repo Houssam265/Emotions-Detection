@@ -3,7 +3,7 @@ import numpy as np
 from scipy.optimize import minimize_scalar
 from sklearn.metrics import f1_score, log_loss
 from .data import CLASSES
-from .robust import combine, scale
+from .robust import combine, scale, pool
 
 RARE = [CLASSES.index("fear"), CLASSES.index("disgust")]
 
@@ -90,3 +90,22 @@ def select(y, words, context):
                            objective=.8*stats["f1_macro"]+.2*stats["f1_rare"]))
     best = max(trials, key=lambda item:item["objective"])
     return best["context_ratio"], trials
+
+
+def select_log_pool(y, words, context, frequencies):
+    """Grille exploratoire sur la sélection uniquement, avant calibration."""
+    prior = np.asarray(frequencies, dtype=float)
+    if prior.shape != (len(CLASSES),) or not np.isfinite(prior).all() or np.any(prior <= 0):
+        raise ValueError("Effectifs de classes invalides.")
+    log_prior = np.log(prior/prior.sum())
+    trials = []
+    for ratio in (.4, .5, .6, .7):
+        for alpha in (.25, .5, .75, 1.):
+            for correction in (0., .05, .10):
+                cfg = dict(context_ratio=ratio, log_weight=alpha, correction=correction,
+                           offset=(correction*log_prior).tolist())
+                p = pool(words, context, cfg)
+                stats = summary(y, p)
+                score = .8*stats["f1_macro"] + .2*stats["f1_rare"]
+                trials.append(dict(params=cfg, objective=score, **stats))
+    return max(trials, key=lambda trial: trial["objective"])["params"], trials

@@ -79,13 +79,13 @@ class InferenceTests(unittest.TestCase):
                     self.assertEqual(FR.index(max(scores, key=scores.get)), references[ids[i]][1])
 
     def test_truncation_is_reported(self):
-        for name in set(available()).intersection({"bilstm","bert","fusion","robust"}):
+        for name in set(available()).intersection({"bilstm","bert","fusion","robust","logpool"}):
             with self.subTest(name=name):
                 _, note, _ = classify("I feel great today. " * 24, name)
                 self.assertTrue(note)
 
     def test_uncertainty_flag(self):
-        for name in set(available()).intersection({"fusion", "robust"}):
+        for name in set(available()).intersection({"fusion", "robust", "logpool"}):
             threshold = reports(extended=True)[name]["config"]["threshold"]
             for text in ("I am so happy today!", "Maybe that is fine."):
                 with self.subTest(name=name, text=text):

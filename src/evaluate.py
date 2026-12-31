@@ -38,6 +38,6 @@ def evaluate(name, probabilities, history, config):
 
 
 def reports(extended=False):
-    names = ("baseline", "bilstm", "bert") + (("robust","fusion") if extended else ())
+    names = ("baseline", "bilstm", "bert") + (("robust","fusion","logpool") if extended else ())
     return {name: json.loads((RESULTS / f"{name}.json").read_text(encoding="utf8"))
             for name in names if (RESULTS / f"{name}.json").exists()}

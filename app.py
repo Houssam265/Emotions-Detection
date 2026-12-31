@@ -10,7 +10,9 @@ from src.data import CLASSES, FR, RESULTS
 from src.inference import NAMES, available, classify, recommended
 from src.journal import configure, record
 
-COLORS = ("#db8b0c", "#da5646", "#4779c1", "#8662c7", "#d15f95", "#52843b", "#718497")
+from src.presentation import (COLORS, compare_html, explain_html, face, header, matrix_html,
+                              percent, prediction_set, sensitivity)
+
 SAMPLES = [
     "I can't stop smiling, we won!",
     "I'm furious that they cancelled again.",
@@ -22,10 +24,6 @@ SAMPLES = [
 ]
 
 
-def percent(value):
-    return f"{100*value:.1f}\u00a0%".replace(".", ",")
-
-
 def metrics_html(name):
     if name not in NAMES:
         return "<p>Modèle inconnu.</p>"
@@ -33,7 +31,7 @@ def metrics_html(name):
     if not path.exists():
         return "<p>Mesures indisponibles pour ce modèle.</p>"
     metrics = json.loads(path.read_text(encoding="utf8"))
-    enriched = name in ("robust", "fusion")
+    enriched = name in ("robust", "fusion", "logpool")
     if enriched:
         counts = json.loads((RESULTS/"corpus.json").read_text(encoding="utf8"))["combined"]
     else:
@@ -65,7 +63,7 @@ def metrics_html(name):
             {percent(quality['coverage'])} des textes du test sont retenus.
             Sur ces {quality['n']} textes, {percent(quality['accuracy'])} des prédictions sont correctes.
             Les scores du tableau incluent aussi les cas incertains.</p>"""
-    return f"""<div class="metrics">
+    return f"""<div class="metrics by-class">
     <p>Entraînement sur {origin}. Test sur 4 968 commentaires GoEmotions.</p>
     <p><strong>F1 macro {percent(metrics['f1_macro'])} · Exactitude {percent(metrics['accuracy'])}</strong></p>
     <p class="scroll-help">Faites défiler le tableau vers la droite pour voir les scores.</p>
@@ -85,7 +83,7 @@ def result_html(scores=None, note="", model=None, uncertain=False):
     if scores:
         if uncertain:
             detail = f'<div class="caution">Autre possibilité · {order[1]} ({percent(scores[order[1]])})</div>'
-        if model == "fusion":
+        if model in ("fusion", "logpool"):
             note = note or "Probabilités calibrées sur une partie de la validation."
         elif model == "robust":
             note = note or ("Température ajustée sur une partie de la validation, "
@@ -98,14 +96,23 @@ def result_html(scores=None, note="", model=None, uncertain=False):
     for label in order:
         pct = 100 * scores[label] if scores else 0
         value = percent(scores[label]) if scores else "—"
-        rows += f"""<div class="row-score"><span>{label}</span><i>
-        <b style="width:{pct:.3f}%;background:{COLORS[FR.index(label)]}"></b></i>
+        color = COLORS[FR.index(label)]
+        rows += f"""<div class="row-score"><span><u style="background:{color}"></u>{label}</span><i>
+        <b style="width:{pct:.3f}%;background:{color}"></b></i>
         <strong>{value}</strong></div>"""
-    return f"""<section class="panel" aria-live="polite">
-    <div class="eyebrow">{"Estimation incertaine" if detail else "Émotion dominante"}</div>
-    <h2>{title}</h2>{detail}{rows}
-    <p class="hint">{escape(note)}</p>
-    </section>"""
+    if scores:
+        badge = face(FR.index(top))
+        value = percent(scores[top])
+        caption = "Estimation incertaine" if uncertain else "Émotion dominante"
+    else:
+        badge = '<div class="waiting" aria-hidden="true">···</div>'
+        value, caption = "", "Résultat de l’analyse"
+        note = "Choisissez un exemple ou saisissez un message pour obtenir ses sept scores."
+    return f"""<section class="panel {'ready' if scores else 'empty'}" aria-live="polite">
+    <div class="verdict">{badge}<div><div class="kicker">{caption}</div>
+    <h2>{title}</h2></div><strong>{value}</strong></div>{detail}
+    <div class="distribution">{rows}</div>
+    <p class="hint">{escape(note)}</p>{prediction_set(scores,model)}</section>"""
 
 
 def analyze(text, model):
@@ -124,45 +131,63 @@ def build():
     default = recommended()
     if not default:
         raise RuntimeError("Entraînez d’abord un modèle avec python -m src.baseline")
+    options = available()
     with gr.Blocks(title="Émotions · ENSA Tétouan") as demo:
-        gr.HTML("""<header class="mast"><div class="eyebrow">ENSA Tétouan &nbsp; / &nbsp; Deep Learning</div>
-        <h1>Quelle émotion exprime ce texte ?</h1>
-        <p>Écrivez un court message en anglais et comparez les sept probabilités.</p></header>""")
-        with gr.Row(equal_height=False):
-            with gr.Column(elem_id="entry", min_width=290):
-                model = gr.Dropdown([(NAMES[k], k) for k in available()], value=default,
-                                    label="Modèle", interactive=True)
-                text = gr.Textbox(label="Message en anglais", lines=5, max_lines=8,
+        gr.HTML(header(len(options)), elem_id="intro")
+        with gr.Row(equal_height=False, elem_id="workspace"):
+            with gr.Column(elem_id="entry", min_width=270, scale=11):
+                gr.HTML('<div class="field-title">Votre message <span>Anglais</span></div>')
+                text = gr.Textbox(label="Message en anglais", lines=4, max_lines=7,
+                                  show_label=False, container=False, elem_id="message",
                                   placeholder="I finally passed my exam!")
-                with gr.Row():
-                    clear = gr.Button("Effacer", scale=1, min_width=90)
-                    run = gr.Button("Analyser", variant="primary", scale=2, min_width=120,
+                with gr.Row(elem_id="actions"):
+                    clear = gr.Button("Effacer", scale=1, min_width=76)
+                    run = gr.Button("Analyser  →", variant="primary", scale=3, min_width=110,
                                     elem_id="analyze")
-            with gr.Column(min_width=290):
-                view = gr.HTML(result_html())
+                model = gr.Dropdown([(NAMES[k], k) for k in options], value=default,
+                                    label="Modèle", interactive=True, filterable=False, elem_id="choice")
+                with gr.Row(elem_id="inspect"):
+                    compare = gr.Button("Comparer les modèles", min_width=125)
+                    explain = gr.Button("Influence des mots", min_width=125)
+            with gr.Column(min_width=270, scale=10, elem_id="output"):
+                view = gr.HTML(result_html(), elem_id="verdict")
                 data = gr.JSON(visible=False)
-        gr.HTML('<div class="eyebrow">Phrases à essayer</div>')
+        extra = gr.HTML("", elem_id="findings")
+        gr.HTML('<div class="field-title examples-head">Phrases à essayer</div>')
         with gr.Row(elem_id="samples"):
             for sample in SAMPLES:
                 example = gr.Button(sample, size="sm", scale=0, min_width=0)
                 example.click(lambda phrase: phrase, inputs=example, outputs=text,
                               queue=False, api_name=False)
-        with gr.Accordion("Fiabilité par émotion sur le jeu de test", open=False):
+        with gr.Accordion("Fiabilité par émotion sur le jeu de test", open=False, elem_id="audit"):
             details = gr.HTML(metrics_html(default))
-        gr.HTML("""<aside>Anglais uniquement · Une prédiction décrit les indices
-        présents dans le texte. L’ironie et le contexte absent peuvent changer son sens.</aside>""")
+            matrix = gr.HTML(matrix_html(default))
+            gr.HTML("""<div class="metrics"><h3>Explorer le seuil de confiance</h3>
+            <p>Déplacez le curseur pour filtrer les prédictions de test. Ce réglage de démonstration
+            ne modifie ni le modèle ni son seuil d’avertissement.</p></div>""")
+            cutoff = gr.Slider(0,100,step=5,value=70,label="Score minimum retenu (%)")
+            stats = gr.HTML(sensitivity(default,70))
+            cutoff.change(sensitivity, [model,cutoff], stats, queue=False, api_name=False,
+                          show_progress="hidden")
+        gr.HTML("""<aside>ENSA Tétouan · Génie informatique <span>
+        Les scores décrivent des indices dans le texte. L’ironie et le contexte peuvent changer son sens.</span></aside>""")
         run.click(analyze, [text, model], [view, data], api_name="analyser")
         text.submit(analyze, [text, model], [view, data], api_name=False)
-        clear.click(lambda: ("", result_html(), {}), outputs=[text, view, data], api_name=False)
+        compare.click(compare_html, [text], extra, api_name=False)
+        explain.click(explain_html, [text, model], extra, api_name=False)
+        clear.click(lambda: ("", result_html(), {}, ""), outputs=[text,view,data,extra],
+                    queue=False, api_name=False)
         for component in (text, model):
-            component.change(lambda: (result_html(), {}), outputs=[view, data],
-                             queue=False, api_name=False)
-        model.change(metrics_html, inputs=model, outputs=details, queue=False, api_name=False)
+            component.change(lambda: (result_html(), {}, ""), outputs=[view,data,extra],
+                             queue=False, api_name=False, show_progress="hidden")
+        model.change(lambda m, t: (metrics_html(m), matrix_html(m), sensitivity(m,t)),
+                     inputs=[model,cutoff], outputs=[details,matrix,stats],
+                     queue=False, api_name=False, show_progress="hidden")
     return demo
 
 
 if __name__ == "__main__":
     configure()
     css = Path(__file__).with_name("style.css").read_text(encoding="utf8")
-    build().launch(css=css, theme=gr.themes.Soft(primary_hue="teal", neutral_hue="slate"),
+    build().launch(css=css, theme=gr.themes.Soft(primary_hue="teal", neutral_hue="slate", font=["Segoe UI","Arial","sans-serif"], font_mono=["Consolas","monospace"]),
                    show_error=False, share=False)

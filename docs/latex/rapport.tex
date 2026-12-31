@@ -19,7 +19,7 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,fit}
 \usepackage{listings}
-\usepackage[hidelinks]{hyperref}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
 
 \definecolor{bleu}{HTML}{122D46}
 \definecolor{vert}{HTML}{087E78}
@@ -37,7 +37,7 @@
 \renewcommand{\arraystretch}{1.12}
 \pagestyle{fancy}\fancyhf{}
 \lhead{\small\color{bleu}Détection des émotions dans les textes}
-\rhead{\small\color{bleu}ENSA Tétouan · Deep Learning}
+\rhead{\small\color{bleu}ENSA Tétouan -- Deep Learning}
 \cfoot{\thepage}
 \lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{pale},frame=none,
   xleftmargin=6pt,framexleftmargin=6pt,aboveskip=6pt,belowskip=6pt,columns=fullflexible,keepspaces=true,
@@ -91,7 +91,7 @@ Un modèle de Deep Learning peut-il reconnaître de façon fiable l'émotion dom
 \item Mettre à disposition une application qui signale ses prédictions incertaines.
 \end{enumerate}
 
-Le modèle final, appelé \emph{fusion}, associe trois BiLSTM et trois classifieurs construits sur BERT. Il atteint \textbf{63,65\pc{} de F1 macro} sur le test, contre 55,50\pc{} pour la baseline. La figure~\ref{fig:pipeline} résume la démarche.
+Le modèle principal de la première expérience, appelé \emph{fusion}, associe trois BiLSTM et trois classifieurs construits sur BERT. Il atteint \textbf{63,65\pc{} de F1 macro} sur le test, contre 55,50\pc{} pour la baseline. Nous évaluons ensuite une sixième configuration, la fusion mixte, sur les mêmes textes (section~\ref{sec:mixte}). La figure~\ref{fig:pipeline} résume la démarche.
 
 \begin{figure}[H]\centering
 \begin{tikzpicture}[font=\footnotesize,>=Stealth,node distance=5mm and 7mm,
@@ -294,7 +294,7 @@ Sans les 35 textes déjà présents dans l'entraînement, la fusion obtient 63,5
 \tableau{classes}{F1 par émotion sur le test, en \%.}{}
 \tableau{fusion}{Détail de la fusion sur le test, en \%.}{}
 
-La fusion obtient le meilleur F1 pour toutes les classes sauf la peur, mieux reconnue par BERT seul. La joie est la classe la mieux détectée. Le dégoût et la colère restent les plus difficiles.
+Parmi les cinq configurations initiales, la fusion obtient le meilleur F1 pour toutes les classes sauf la peur, mieux reconnue par BERT seul. La joie est la classe la mieux détectée. Le dégoût et la colère restent les plus difficiles.
 
 \begin{figure}[H]\centering\includegraphics[width=\textwidth]{confusions.pdf}
 \caption{Matrices de confusion de la baseline et de la fusion. Les nombres sont des effectifs et la couleur suit la proportion de chaque ligne.}\label{fig:confusions}\end{figure}
@@ -340,6 +340,38 @@ Pour la fusion, la température améliore les trois mesures. Pour l'ensemble lé
 Le seuil d'avertissement, fixé sur la validation, est de 70\pc{} de confiance. Sur le test, 2\,497 textes (50,26\pc{}) dépassent ce seuil et \textbf{85,82\pc{} d'entre eux sont bien classés} (intervalle de Wilson : 84,40 à 87,14\pc{}). Pour les autres, l'application affiche une deuxième hypothèse.
 
 % ===========================================================================
+\subsection{Une sixième configuration, la fusion mixte}\label{sec:mixte}
+La fusion arithmétique laisse une branche compenser un score très bas de l'autre. La moyenne géométrique pénalise davantage ces désaccords. Nous conservons les six réseaux entraînés et modifions seulement la combinaison de leurs probabilités.
+
+Soient $w$ et $c$ les distributions des branches BiLSTM et contextuelle. Pour chaque classe $k$, nous posons $A_k=(1-r)w_k+rc_k$ et $G_k=w_k^{1-r}c_k^r$. Avec la fréquence $\pi_k$ dans GoEmotions filtré, le score avant calibration est
+\[
+q_k=\frac{A_k^{1-a}G_k^a\,\pi_k^b}{\sum_j A_j^{1-a}G_j^a\,\pi_j^b}.
+\]
+Le terme de fréquence atténue la surreprésentation des classes rares dans les prédictions. Sur les 3\,298 exemples de sélection, le même critère que précédemment départage 48 combinaisons de $r\in\{0{,}4,0{,}5,0{,}6,0{,}7\}$, $a\in\{0{,}25,0{,}5,0{,}75,1\}$ et $b\in\{0,0{,}05,0{,}10\}$. Nous retenons $r=0{,}5$, $a=0{,}25$ et $b=0{,}05$. Les 1\,648 autres exemples donnent une température de 0,842 et un seuil de 65\pc{}.
+
+\begin{table}[H]\centering\small
+\caption{Deux règles de fusion à poids de réseaux identiques. Les valeurs sont en pourcentage.}
+\begin{tabular}{lrrrrrr}
+\toprule Fusion & F1 validation & F1 test & Exactitude & F1 peur & F1 dégoût & ECE\\\midrule
+Arithmétique & 64,12 & 63,65 & 69,79 & 67,39 & \textbf{52,90} & 1,93\\
+Mixte & \textbf{64,81} & 63,65 & \textbf{69,87} & \textbf{70,11} & 50,68 & \textbf{1,57}\\
+\bottomrule\end{tabular}\end{table}
+
+La validation complète favorise la fusion mixte, proposée par défaut. Sur le test, l'intervalle bootstrap apparié à 95\pc{} de la différence de F1 macro va de $-0{,}81$ à $+0{,}77$ point. Les résultats ne démontrent donc pas de gain global. L'amélioration sur la peur s'accompagne d'un recul sur le dégoût. Sur EmpatheticDialogues, le F1 macro à six classes passe de 63,69 à 65,39\pc{}. Cette comparaison est exploratoire, car les mêmes tests avaient déjà servi à évaluer la première version.
+
+\subsection{Proposer une liste lorsque le texte est ambigu}
+Le seuil de confiance de la fusion mixte retient 2\,839 textes sur 4\,968. L'exactitude atteint 83,76\pc{} sur ce sous-ensemble. Nous évaluons aussi une autre question. Combien d'émotions doit-on proposer pour inclure l'annotation dans environ neuf cas sur dix ?
+
+Pour une classe comptant $n$ exemples de calibration, nous ordonnons les scores bruts $1-q_k$ des textes annotés $k$. Nous prenons la valeur de rang $\lceil0{,}90(n+1)\rceil$ dans l'ordre croissant. La liste inclut $k$ si son score de non-conformité ne dépasse pas cette valeur. Ce calcul précède la mise à l'échelle par température.
+\begin{table}[H]\centering\small
+\caption{Présence de l'annotation dans la liste de la fusion mixte sur GoEmotions.}
+\begin{tabular}{lrrrrrrr}
+\toprule & Joie & Colère & Tristesse & Peur & Surprise & Dégoût & Neutre\\\midrule
+Référence incluse & 1\,723 & 492 & 247 & 76 & 436 & 69 & 1\,481\\
+Effectif & 1\,863 & 572 & 283 & 80 & 488 & 76 & 1\,606\\
+\bottomrule\end{tabular}\end{table}
+La liste contient en moyenne 2,13 étiquettes et inclut l'annotation dans 91,06\pc{} des cas. Seuls 1\,756 textes reçoivent une hypothèse unique. Cette couverture de liste se distingue de l'exactitude à une seule réponse (69,87\pc{}). Elle dépend de la distribution des textes. Les 24 exemples de peur et 20 de dégoût en calibration limitent la précision des seuils. L'analyse détaillée qui suit porte sur la fusion arithmétique initiale.
+
 \section{Analyse et discussion}
 \subsection{Analyse d'erreurs}
 La fusion se trompe sur 1\,501 des 4\,968 textes. Pour 965 d'entre eux (64,3\pc{}), la bonne réponse est la deuxième classe proposée. Seules 54 erreurs ont une confiance d'au moins 90\pc{}.
@@ -371,7 +403,7 @@ Oh, it's definitely working and that worries me a lot. & Peur & Joie & 37\pc & D
 
 \paragraph{La composition du sens reste difficile.} L'exactitude passe de 72,59\pc{} à 61,72\pc{} en présence d'une négation. Elle recule aussi de 75,43\pc{} pour les textes les plus courts à 66,05\pc{} au-delà de 20 mots. Un texte long peut contenir plusieurs indices opposés, alors que la moyenne et le maximum utilisés par nos réseaux résument la phrase sans représenter leur articulation. Cette explication reste une hypothèse, car les textes avec négation diffèrent aussi par leur sujet et leurs classes.
 
-\paragraph{Une partie des erreurs dépasse nos modèles.} Les cinq modèles se trompent ensemble sur 868 textes, soit 57,8\pc{} des erreurs de la fusion. Des architectures aussi différentes échouent donc sur les mêmes messages. Certains sont ambigus sans le fil de discussion : rien dans \emph{Download it again} n'indique la colère. D'autres admettent deux lectures, comme \emph{I really hate my job}, entre colère et dégoût. Un modèle plus grand ne suffirait sans doute pas à corriger ces cas.
+\paragraph{Une partie des erreurs dépasse nos modèles.} Les cinq modèles initiaux se trompent ensemble sur 868 textes, soit 57,8\pc{} des erreurs de la fusion. Des architectures aussi différentes échouent donc sur les mêmes messages. Certains sont ambigus sans le fil de discussion : rien dans \emph{Download it again} n'indique la colère. D'autres admettent deux lectures, comme \emph{I really hate my job}, entre colère et dégoût. Un modèle plus grand ne suffirait sans doute pas à corriger ces cas.
 
 \subsection{La fusion améliore-t-elle chaque classe ?}
 \begin{figure}[H]\centering\includegraphics[width=.76\textwidth]{ecarts.pdf}
@@ -437,7 +469,7 @@ La démonstration est une application web \textbf{Gradio}. Elle charge les poids
 \includegraphics[width=.49\textwidth]{app_incertain.png}
 \caption{Application : prédiction nette à gauche, prédiction signalée comme incertaine à droite.}\label{fig:app}\end{figure}
 
-L'utilisateur saisit un texte, choisit un modèle et obtient les sept probabilités. Un panneau présente la précision, le rappel et le F1 mesurés pour chaque émotion.
+L'utilisateur peut comparer les six configurations sur un même texte. Le panneau d'influence retire chaque mot séparément parmi les douze premiers et affiche les six plus fortes variations du score initial. Le retrait change aussi la grammaire et le contexte. Cette expérience ne permet donc pas d'attribuer une cause à la décision. Le panneau de fiabilité réunit les mesures par émotion, la matrice de confusion et un curseur qui simule un seuil sur les prédictions enregistrées.
 
 \subsection{Choix techniques}
 \begin{itemize}
@@ -446,7 +478,7 @@ L'utilisateur saisit un texte, choisit un modèle et obtient les sept probabilit
 \item \textbf{Poids légers} : le dépôt contient uniquement les couches ajustées de BERT (31~Mo). Une commande les réunit avec le modèle public.
 \item \textbf{Contrôle des entrées} : les textes vides, de plus de 1\,000 caractères, sans lettre latine ou contenant des caractères de contrôle sont refusés avec un message explicite.
 \item \textbf{Journalisation} : chaque requête enregistre la date, le modèle, la durée et l'émotion prédite. Le texte saisi n'est jamais conservé.
-\item \textbf{Docker} : une image contient l'application et les cinq modèles, avec un utilisateur sans privilèges.
+\item \textbf{Docker} : une image contient l'application et les six configurations, avec un utilisateur sans privilèges.
 \item \textbf{Version hors ligne} : une page HTML autonome exécute la baseline dans le navigateur.
 \end{itemize}
 
@@ -455,7 +487,7 @@ Après installation des dépendances, une seule commande suffit :
 \begin{lstlisting}
 python app.py                  # ou : docker compose up --build
 \end{lstlisting}
-L'interface est alors disponible à l'adresse \texttt{http://localhost:7860}. Trente tests automatiques vérifient les données, les modèles et l'application. Sept d'entre eux envoient de vraies requêtes à l'API ou contrôlent le journal.
+L'interface est alors disponible à l'adresse \texttt{http://localhost:7860}. Les tests automatiques vérifient les données, les modèles et l'application. Sept d'entre eux envoient de vraies requêtes à l'API ou contrôlent le journal.
 
 \subsection{Limites}
 \begin{table}[H]\centering\small
@@ -465,7 +497,7 @@ L'interface est alors disponible à l'adresse \texttt{http://localhost:7860}. Tr
 Requêtes suivantes (ms) & 1,5 & 1,5 & 33,5 & 3,4 & 39,4\\
 \bottomrule\end{tabular}\end{table}
 \begin{itemize}
-\item \textbf{Latence.} La première requête de la fusion prend environ 5 secondes, le temps de charger BERT. Le transport par l'interface s'ajoute aux durées du tableau. Ces mesures portent sur quelques requêtes et donnent un ordre de grandeur.
+\item \textbf{Latence.} La première requête de la fusion a pris environ 5 secondes dans le conteneur. Un essai local à froid avec la fusion mixte, pendant les tests, a demandé près de 74 secondes. Il est utile de lancer une analyse avant la démonstration. Le transport par l'interface s'ajoute aux durées du tableau. Ces mesures portent sur quelques requêtes et donnent un ordre de grandeur.
 \item \textbf{Ressources.} Le conteneur occupait environ 450~Mo de mémoire après l'essai des cinq modèles. L'image pèse 3,4~Go, dont une grande part pour PyTorch et BERT.
 \item \textbf{Robustesse.} La langue n'est pas détectée : un texte dans une autre langue peut recevoir une prédiction sans valeur. Les réseaux lisent au plus 40 ou 48 jetons et l'application signale la troncature. Aucun test de charge à grande échelle n'a été réalisé.
 \item \textbf{Hébergement.} L'application est exécutée localement. Un script prépare la publication sur Hugging Face Spaces.
@@ -475,9 +507,9 @@ Requêtes suivantes (ms) & 1,5 & 1,5 & 33,5 & 3,4 & 39,4\\
 \section{Conclusion}
 Nous nous demandions si un modèle de Deep Learning peut reconnaître de façon fiable l'émotion dominante d'un court message, y compris les émotions rares. \textbf{Notre réponse est : en partie.}
 
-Le Deep Learning apporte un gain réel. La fusion atteint 63,65\pc{} de F1 macro, contre 55,50\pc{} pour la baseline, et l'intervalle de confiance de cet écart exclut zéro. Pour les émotions rares, le bilan est partagé. La peur est retrouvée dans 77,50\pc{} des cas, au prix de fausses alertes. Le dégoût progresse nettement par rapport à BERT, mais son F1 de 52,90\pc{} reste trop faible pour un usage sans contrôle humain.
+Les deux fusions atteignent le même F1 macro à deux décimales. La fusion mixte améliore la calibration globale et le F1 de la peur, tandis que la fusion arithmétique conserve le meilleur F1 du dégoût. La fusion arithmétique atteint 63,65\pc{} de F1 macro, contre 55,50\pc{} pour la baseline, et l'intervalle de confiance de cet écart exclut zéro. Pour les émotions rares, le bilan est partagé. La peur est retrouvée dans 77,50\pc{} des cas, au prix de fausses alertes. Le dégoût progresse nettement par rapport à BERT, mais son F1 de 52,90\pc{} reste trop faible pour un usage sans contrôle humain.
 
-La fiabilité dépend aussi de la capacité du système à signaler ses doutes. Au-dessus du seuil de 70\pc{} de confiance, 85,82\pc{} des prédictions sont correctes, mais ce seuil ne couvre que la moitié des textes. L'outil convient donc mieux à une aide au tri qu'à une décision automatique.
+La fiabilité dépend aussi de la capacité du système à signaler ses doutes. Pour la fusion arithmétique, au seuil de 70\pc{} de confiance, 85,82\pc{} des prédictions sont correctes, mais ce seuil ne couvre que la moitié des textes. L'outil convient donc mieux à une aide au tri qu'à une décision automatique.
 
 Ce projet nous laisse trois enseignements. Ajouter des données d'une autre source n'a pas suffi à améliorer les modèles. Combiner des modèles aux erreurs différentes a été plus efficace. Enfin, une métrique moyenne ne suffit pas : seuls les résultats par classe et leurs intervalles montrent ce que le modèle sait vraiment faire. La suite la plus utile serait d'enrichir le test en émotions rares et d'accepter plusieurs émotions par message.
 
@@ -490,9 +522,9 @@ Le travail suit les trois lots de charge équivalente définis dans la fiche de 
 \caption{Lot confié à chaque membre de l'équipe.}\label{tab:taches}
 \begin{tabularx}{\textwidth}{llX}
 \toprule Membre & Lot & Contenu\\\midrule
-ESSAMIT Taha & A · Données et baseline & Regroupement en sept classes, analyse exploratoire, prétraitement, corpus complémentaires, baseline TF-IDF\\
-HARISS Houssam & B · Modèles de Deep Learning & BiLSTM, ajustement de BERT, variantes testées, têtes contextuelles et fusion\\
-ES SERRAR Achraf & C · Évaluation et déploiement & Métriques, comparaison, courbes d'apprentissage, analyse d'erreurs, application Gradio, Docker, tests et README\\\midrule
+ESSAMIT Taha & A -- Données et baseline & Regroupement en sept classes, analyse exploratoire, prétraitement, corpus complémentaires, baseline TF-IDF\\
+HARISS Houssam & B -- Modèles de Deep Learning & BiLSTM, ajustement de BERT, variantes testées, têtes contextuelles et fusion\\
+ES SERRAR Achraf & C -- Évaluation et déploiement & Métriques, comparaison, courbes d'apprentissage, analyse d'erreurs, application Gradio, Docker, tests et README\\\midrule
 Les trois membres & Commun & Rédaction de la partie du rapport liée à son lot, relecture, préparation et présentation de la soutenance\\
 \bottomrule\end{tabularx}\end{table}
 

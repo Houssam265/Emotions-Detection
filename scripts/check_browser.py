@@ -18,10 +18,22 @@ with sync_playwright() as p:
             page.get_by_role("button",name="Analyser").first.click()
             page.wait_for_function("document.querySelector('.panel h2')?.innerText !== 'En attente du texte' && document.querySelector('.panel h2')")
             assert page.locator(".row-score").count()==7
+            assert page.locator(".panel h2").inner_text()=="Tristesse"
+            assert page.locator(".faces svg").count()==5
+            if width==1280:
+                page.screenshot(path=str(root/"data/app_resultat.png"),full_page=True)
+            page.get_by_role("button",name="Comparer les modèles").click()
+            page.locator("#findings tbody tr").first.wait_for()
+            assert page.locator("#findings tbody tr").count()==int(page.locator(".status").inner_text().split()[0])
+            page.get_by_role("button",name="Influence des mots").click()
+            page.locator("#findings .impact").first.wait_for()
             page.get_by_text("Fiabilité par émotion sur le jeu de test").click()
-            rows = page.locator(".metrics tbody tr")
+            rows = page.locator(".by-class tbody tr")
             rows.first.wait_for()
             assert rows.count() == 7
+            assert page.locator(".heat tbody td").count()==49
+            page.locator("#audit input[type=range]").press("Home")
+            page.wait_for_function("document.querySelector('.indicators strong')?.textContent === '4 968 / 4 968'")
             assert sum(int(value) for value in rows.locator("td:nth-child(3)").all_inner_texts()) == 4968
             if "Fusion" in page.locator("#entry input").first.input_value():
                 assert rows.first.locator("td").count() == 6
@@ -29,6 +41,11 @@ with sync_playwright() as p:
                 page.get_by_text("En attente du texte", exact=True).wait_for()
                 page.get_by_role("button",name="Analyser").first.click()
                 page.locator(".panel .caution").wait_for()
+                if width==1280:
+                    page.get_by_text("Fiabilité par émotion sur le jeu de test").click()
+                    page.wait_for_timeout(500)
+                    page.screenshot(path=str(root/"data/app_incertain.png"),full_page=True)
+                    page.get_by_text("Fiabilité par émotion sur le jeu de test").click()
             name = "gradio"
         else:
             page.goto((root / "Demo_hors_ligne.html").as_uri())

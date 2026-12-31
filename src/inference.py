@@ -4,7 +4,7 @@ import unicodedata
 from functools import lru_cache
 from .data import CLASSES, FR, MODELS, RESULTS
 
-NAMES = {"fusion": "Fusion · BiLSTM et BERT", "robust": "BiLSTM · ensemble léger",
+NAMES = {"logpool": "Fusion · mixte", "fusion": "Fusion · BiLSTM et BERT", "robust": "BiLSTM · ensemble léger",
          "baseline": "TF-IDF + régression logistique", "bilstm": "BiLSTM + GloVe",
          "bert": "BERT-base-cased"}
 PROFILES = MODELS / "robust" / "config.json"
@@ -18,9 +18,9 @@ def available():
     if PROFILES.exists():
         profiles = json.loads(PROFILES.read_text(encoding="utf8"))
         for key, cfg in profiles.items():
-            if key == "fusion" and "bert" not in options:
+            if key not in NAMES or (cfg["context_ratio"] and "bert" not in options):
                 continue
-            kinds = ("context","words") if key=="fusion" else ("words",)
+            kinds = ("context","words") if cfg["context_ratio"] else ("words",)
             if all((PROFILES.parent / f"{kind}_{s}.pt").is_file()
                    for kind in kinds for s in cfg["seeds"]):
                 options.insert(0,key)
@@ -47,7 +47,7 @@ def clean(text):
     return text
 
 
-@lru_cache(maxsize=5)
+@lru_cache(maxsize=6)
 def load(name):
     if name not in available():
         raise ValueError("Poids indisponibles pour ce modèle.")
@@ -56,10 +56,10 @@ def load(name):
         return joblib.load(MODELS / "baseline.joblib")
     import torch
     torch.set_num_threads(min(torch.get_num_threads(), 4))
-    if name in ("fusion","robust"):
+    if name in ("fusion","robust","logpool"):
         from .robust import Ensemble, context_model
         config = json.loads(PROFILES.read_text(encoding="utf8"))[name]
-        return Ensemble(config, *(context_model() if name=="fusion" else ()))
+        return Ensemble(config, *(context_model() if config["context_ratio"] else ()))
     if name == "bilstm":
         from .bilstm import load as load_bilstm
         return load_bilstm()
@@ -76,7 +76,7 @@ def classify(text, name):
     text = clean(text)
     loaded = load(name)
     note, uncertain = "", False
-    if name in ("fusion","robust"):
+    if name in ("fusion","robust","logpool"):
         p, note, uncertain = loaded.classify(text)
     elif name == "baseline":
         vector = loaded[0].transform([text])

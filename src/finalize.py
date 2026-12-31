@@ -8,8 +8,8 @@ from .analysis import bootstrap
 from .data import CLASSES, RESULTS, ROOT, read, save_json
 from .evaluate import evaluate, reports
 from .corpus import prepare, counts, checksum
-from .reliability import calibrate, select, summary, quality, wilson
-from .robust import BUNDLE, SEEDS, combine, scale, Ensemble
+from .reliability import calibrate, select, select_log_pool, summary, quality, wilson
+from .robust import BUNDLE, SEEDS, combine, scale, pool, Ensemble
 from .train_robust import CACHE, validation_split
 from .training import init, predict
 
@@ -38,6 +38,13 @@ def configure():
         temperature, cutoff = calibrate(y[calibration], p[calibration])
         config[name] = dict(seeds=list(SEEDS), context_ratio=r, temperature=temperature,
                             threshold=cutoff, dev_f1=summary(y,p)["f1_macro"])
+    frequencies = json.loads((RESULTS/"corpus.json").read_text(encoding="utf8"))["goemotions"]
+    params, grid = select_log_pool(y[choice], w[choice], c[choice], [frequencies[k] for k in CLASSES])
+    p = pool(w, c, params)
+    temperature, cutoff = calibrate(y[calibration], p[calibration])
+    config["logpool"] = dict(seeds=list(SEEDS), **params, temperature=temperature,
+                             threshold=cutoff, dev_f1=summary(y,p)["f1_macro"])
+    save_json(RESULTS/"logpool_selection.json", dict(candidates=grid, chosen=params))
     save_json(RESULTS/"selection.json", dict(selection=counts(y[choice]), calibration=counts(y[calibration]),
               comparisons=comparison, candidates=trials, models=config))
     print("Réglages retenus sur validation",config,flush=True)
@@ -81,11 +88,9 @@ def assess(y, p, cfg):
 def finalize():
     init()
     configs = configure()
-    encoder, tokenizer = None, None
-    if "fusion" in configs:
-        from .robust import context_model
-        encoder, tokenizer = context_model()
-    model = Ensemble(configs.get("fusion",configs["robust"]),encoder,tokenizer)
+    from .robust import context_model
+    encoder, tokenizer = context_model()
+    model = Ensemble(configs["logpool"],encoder,tokenizer)
     texts, y, _ = read("test")
     _, _, challenge = prepare()
     other, gold = map(list,zip(*challenge))
@@ -97,12 +102,14 @@ def finalize():
     reference = predict(standard, bilstm.Words(other,vocab),128,"cpu")
     outside = dict(support=counts(gold), bilstm=summary(gold, reference))
     for name,cfg in configs.items():
-        raw = combine(words,context,cfg["context_ratio"])
+        raw = pool(words,context,cfg)
         prob, reliability[name] = assess(y,raw[:len(y)],cfg)
         metrics[name] = evaluate(name, prob, [{"dev_f1":cfg["dev_f1"]}], cfg)
         outside[name] = summary(gold,scale(raw[len(y):],cfg["temperature"]))
     save_json(RESULTS/"reliability.json",reliability)
     save_json(RESULTS/"external_test.json",outside)
+    from .coverage import audit
+    audit()
     runs = {**old,**metrics}
     bootstrap(runs)
     with (RESULTS/"comparison_all.csv").open("w",encoding="utf8",newline="") as file:

@@ -57,6 +57,21 @@ def combine(words, context, ratio):
     return words if ratio == 0 else (1-ratio)*words + ratio*context
 
 
+def pool(words, context, config):
+    """Interpolation géométrique entre moyenne arithmétique et produit pondéré."""
+    ratio = config["context_ratio"]
+    arithmetic = combine(words, context, ratio)
+    alpha = config.get("log_weight", 0.)
+    if not alpha:
+        return arithmetic
+    def log(p):
+        return np.log(np.clip(np.asarray(p, dtype=np.float64), 1e-12, 1.))
+    geometric = (1-ratio)*log(words) + ratio*log(context)
+    logits = (1-alpha)*log(arithmetic) + alpha*geometric + np.asarray(config["offset"])
+    values = np.exp(logits-logits.max(axis=-1, keepdims=True))
+    return values / values.sum(axis=-1, keepdims=True)
+
+
 def context_model():
     """Les onze premiers blocs doivent provenir de la révision d'origine."""
     from .bert import REVISION, pretrained
@@ -118,7 +133,7 @@ class Ensemble:
                 raise ValueError("Aucun mot reconnu. Essayez une phrase en anglais.")
             notes.append("Aucun mot connu du BiLSTM. Interprétation incertaine.")
         words, context = self.branches([text])
-        p = scale(combine(words, context, self.config["context_ratio"]), self.config["temperature"])[0]
+        p = scale(pool(words, context, self.config), self.config["temperature"])[0]
         uncertain = not known or bool(p.max() < self.config["threshold"])
         if uncertain and known:
             notes.append("Prédiction incertaine. Ajoutez du contexte si possible.")
