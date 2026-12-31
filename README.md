@@ -12,14 +12,14 @@ ENSA Tétouan · 3e année GI · Deep Learning 2026–2027 · Pr. Y. EL YOUNOUSS
 
 ES SERRAR Achraf · ESSAMIT Taha · HARISS Houssam
 
-Le projet prédit une classe dominante parmi joie, colère, tristesse, peur, surprise, dégoût et neutre à partir d'un message court en anglais. Les deux fusions et l’ensemble léger utilisent des scores calibrés sur une partie de la validation. Les trois modèles de référence conservent leurs scores bruts. Ces prédictions ne permettent pas de déduire l’état psychologique de l’auteur.
+Le projet prédit une classe dominante parmi joie, colère, tristesse, peur, surprise, dégoût et neutre à partir d'un message court en anglais. Les deux fusions, le profil Récits et l’ensemble léger utilisent des scores calibrés sur une partie de la validation. Les trois modèles de référence conservent leurs scores bruts. Ces prédictions ne permettent pas de déduire l’état psychologique de l’auteur.
 
-[Lire le rapport complet (PDF)](docs/latex/rapport.pdf) · Les six configurations, les données supplémentaires, la calibration et le test externe.
+[Lire le rapport complet (PDF)](docs/latex/rapport.pdf) · Six configurations généralistes, un profil pour les récits et des tests sur plusieurs corpus.
 
 ## Démonstration
 
 - **Sans installation** — ouvrir [Demo_hors_ligne.html](Demo_hors_ligne.html) dans un navigateur récent. Le modèle linéaire est intégré en précision float32. Tous les calculs se font localement.
-- **Avec Gradio** — les poids TF-IDF et BiLSTM sont fournis dans `models/`. L’ensemble léger fonctionne sans BERT. Pour activer la fusion et BERT, la commande de restauration ci-dessous télécharge une fois le modèle public et y applique les couches ajustées du dépôt, sans nouvel entraînement. Le choix par défaut dépend du meilleur F1 macro de validation disponible.
+- **Avec Gradio** — les poids TF-IDF et BiLSTM sont fournis dans `models/`. L’ensemble léger fonctionne sans BERT. Pour activer les fusions, Récits et BERT, la commande de restauration ci-dessous télécharge une fois le modèle public et y applique les couches ajustées du dépôt, sans nouvel entraînement. Le choix par défaut dépend du meilleur F1 macro disponible sur la validation GoEmotions.
 
 ```powershell
 git clone https://github.com/Houssam265/Emotions-Detection.git
@@ -41,7 +41,27 @@ Sous Windows, si l'activation est désactivée, la commande directe est `.\.venv
 2. **Comparer les modèles** présente les deux premières hypothèses de chaque configuration sur la même phrase. **Influence des mots** retire séparément chaque occurrence parmi les douze premiers mots et affiche les six variations les plus fortes. Une variation positive indique que la suppression diminue le score initial. Le contexte et la grammaire changent aussi.
 3. Ouvrir **Fiabilité par émotion** pour lire la matrice de confusion et simuler un seuil sur les prédictions enregistrées. Le curseur ne change aucun réglage du modèle.
 
-## Résultats de la version enrichie
+### Profil Récits · situations vécues
+
+Pour un récit personnel en anglais, choisir **Récits · situations vécues**, par exemple avec *I found a worm in my salad.* Pour les commentaires, conserver **Fusion · mixte**. Les deux profils sont évalués sur des jeux différents. Dans le panneau de fiabilité, chaque ligne du tableau comparatif utilise les mêmes textes pour les deux profils.
+
+| Test | Profil | F1 macro | Exactitude | F1 peur | F1 dégoût |
+| --- | --- | ---: | ---: | ---: | ---: |
+| crowd-enVENT · 754 textes · 7 classes | Fusion mixte | 41,85 % | 40,32 % | 57,89 % | 42,58 % |
+| crowd-enVENT | Récits | **59,08 %** | 59,15 % | **66,67 %** | **64,04 %** |
+| ISEAR · 5 344 textes · 5 classes | Fusion mixte | 55,94 % | 46,16 % | 71,52 % | 50,16 % |
+| ISEAR | Récits | **69,56 %** | 64,93 % | **77,23 %** | **66,57 %** |
+
+- **Adaptation.** Les trois classifieurs contextuels poursuivent leur apprentissage sur 2 264 récits de crowd-enVENT, dont 327 de peur et 330 de dégoût. Les deux étapes cumulent 46 993 textes, dont 2 314 de peur et 1 665 de dégoût. BERT reste figé. Les descriptions utilisées proviennent du champ où les expressions d’émotion ont été masquées. Le nettoyage retire les marques de masquage, les doublons normalisés et les groupes aux étiquettes contradictoires.
+- **Séparation par auteur.** Après l’entraînement, 374 autres récits servent à choisir les époques et le mélange. Parmi cinq pondérations, la moyenne des trois classifieurs adaptés seule obtient le meilleur F1 macro. La calibration utilise 377 autres récits. Le test de 754 textes provient de 373 auteurs distincts des trois partitions précédentes. Sur ce test, le gain de F1 macro atteint **17,23 points** avec un intervalle à 95 % de +13,37 à +21,67 points (2 000 rééchantillonnages appariés par auteur).
+- **Test indépendant.** ISEAR reste entièrement réservé à l’évaluation. Seules les cinq classes communes sont retenues. La honte et la culpabilité sont exclues. Les prédictions neutres ou de surprise comptent comme des erreurs. Les progrès mesurés sur les récits ne permettent pas de conclure à un gain sur Reddit.
+- **Incertitude.** Aucun seuil testé ne donne sur la calibration au moins 100 réponses avec une borne basse de Wilson à 95 % atteignant 80 % d’exactitude. Toutes les réponses de Récits sont donc signalées comme incertaines. Sur le test crowd-enVENT, la liste proposée contient en moyenne 2,79 classes et inclut l’étiquette de référence dans 88,86 % des cas.
+
+Consulter les [résultats détaillés](results/stories_evaluation.json), la [matrice de confusion](results/stories.json) et les [prédictions sans les textes](results/stories_predictions.csv). L’application utilise directement les poids fournis. Après restauration de BERT, **`python -m src.train_stories --verify`** rejoue les deux tests avec les poids enregistrés, sans réentraîner ni remplacer les rapports. Cette commande télécharge les corpus si nécessaire, vérifie les scores par classe et compare les probabilités de crowd-enVENT au CSV. Prévoir du temps pour le premier encodage sur CPU.
+
+Pour reproduire uniquement l’adaptation, exécuter `python -m src.train_stories`. La commande complète `python -m src.run --robust` inclut aussi cette étape.
+
+## Résultats de la version enrichie sur GoEmotions
 
 La fusion arithmétique initiale donne le même poids aux prédictions des trois BiLSTM réunis et à celles des trois classifieurs utilisant BERT. Le tableau couvre les **4 968 commentaires de test**, y compris les prédictions signalées comme incertaines.
 
@@ -157,7 +177,7 @@ Le rapport est rédigé en LaTeX dans [docs/latex/rapport.tex](docs/latex/rappor
 docker compose up --build
 ```
 
-Ouvrir ensuite http://localhost:7860. L'image contient les six configurations et la version CPU de PyTorch. BERT est restauré pendant la construction, qui nécessite Internet. L'application fonctionne ensuite hors ligne, avec un utilisateur sans privilèges. Le port n'est ouvert que sur la machine locale.
+Ouvrir ensuite http://localhost:7860. L'image contient les sept configurations et la version CPU de PyTorch. BERT est restauré pendant la construction, qui nécessite Internet. L'application fonctionne ensuite hors ligne, avec un utilisateur sans privilèges. Le port n'est ouvert que sur la machine locale.
 
 ### Hugging Face Spaces
 
@@ -188,6 +208,8 @@ Ces tests démarrent l'application et envoient de vraies requêtes : chaque mod�
 - [Demszky et al., ACL 2020](https://aclanthology.org/2020.acl-main.372/) et [fichiers officiels Google Research](https://github.com/google-research/google-research/tree/master/goemotions/data). Les empreintes SHA-256 sont vérifiées dans `src/data.py`.
 - [GloVe](https://aclanthology.org/D14-1162/) et [distribution Gensim des vecteurs 50d](https://github.com/piskvorky/gensim-data/releases/tag/glove-wiki-gigaword-50).
 - [BERT](https://aclanthology.org/N19-1423/) et [google-bert/bert-base-cased](https://huggingface.co/google-bert/bert-base-cased), révision fixée dans `src/bert.py`.
+- [crowd-enVENT](https://www.romanklinger.de/data-sets/), E. Troiano, L. Oberländer et R. Klinger (2023), *Dimensional Modeling of Emotions in Text with Appraisal Theories: Corpus Creation, Annotation Reliability, and Prediction*. Les transformations sont décrites ci-dessus et dans [src/events.py](src/events.py).
+- [ISEAR, distribution JULIELab](https://github.com/JULIELab/ISEAR), K. R. Scherer et H. G. Wallbott (1994). Usage d’évaluation uniquement. Les empreintes des deux fichiers sont contrôlées au téléchargement.
 
 ### Licences des ressources
 
@@ -196,9 +218,10 @@ Ces tests démarrent l'application et envoient de vraies requêtes : chaque mod�
 | [GoEmotions](https://github.com/google-research/google-research#readme) | CC BY 4.0 pour les jeux de données du dépôt Google Research |
 | [MELD](https://github.com/declare-lab/MELD/blob/master/LICENSE) | GPL-3.0 |
 | [EmpatheticDialogues](https://github.com/facebookresearch/EmpatheticDialogues/blob/main/LICENSE) | CC BY-NC 4.0, usage non commercial |
+| [crowd-enVENT](https://www.romanklinger.de/data-sets/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [BERT-base-cased](https://huggingface.co/google-bert/bert-base-cased) | Apache 2.0 |
 | [Vecteurs GloVe](https://nlp.stanford.edu/projects/glove/) | PDDL, domaine public |
 
-L'ensemble léger et les deux fusions ont appris sur EmpatheticDialogues. Ce projet les utilise dans un cadre pédagogique et non commercial. Les textes bruts ne sont pas redistribués dans le dépôt.
+L'ensemble léger, les deux fusions et les classifieurs à l’origine du profil Récits ont appris sur EmpatheticDialogues. Ce projet les utilise dans un cadre pédagogique et non commercial. Les textes bruts ne sont pas redistribués dans le dépôt.
 
-La taxonomie simplifiée regroupe par exemple la gratitude et l'admiration avec la joie. Les messages ambigus entre groupes ont été éliminés. Les résultats portent sur des commentaires Reddit en anglais. Le sarcasme, les émoticônes, l'absence de contexte et les différences culturelles limitent leur généralisation.
+La taxonomie simplifiée regroupe par exemple la gratitude et l'admiration avec la joie. Les messages ambigus entre groupes ont été éliminés. Les résultats généralistes portent sur des commentaires Reddit en anglais. Le sarcasme, les émoticônes, l'absence de contexte et les différences culturelles limitent leur généralisation.

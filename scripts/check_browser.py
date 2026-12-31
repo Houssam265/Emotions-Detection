@@ -46,6 +46,17 @@ with sync_playwright() as p:
                     page.wait_for_timeout(500)
                     page.screenshot(path=str(root/"data/app_incertain.png"),full_page=True)
                     page.get_by_text("Fiabilité par émotion sur le jeu de test").click()
+            if int(page.locator(".status").inner_text().split()[0]) == 7:
+                page.locator("#choice input").first.click()
+                page.locator("#choice").get_by_text("situations").first.click(timeout=8000)
+                page.wait_for_function("document.querySelector('.indicators strong')?.textContent === '754 / 754'")
+                assert sum(int(v) for v in rows.locator("td:nth-child(3)").all_inner_texts()) == 754
+                assert "ISEAR" in page.locator("#audit").inner_text()
+                page.get_by_role("button",name="I found a worm in my salad.").click()
+                page.wait_for_function("document.querySelector('#entry textarea').value === 'I found a worm in my salad.'")
+                page.get_by_role("button",name="Analyser").first.click()
+                page.locator(".panel .possibilities").wait_for()
+                assert "crowd-enVENT" in page.locator(".panel .hint").inner_text()
             name = "gradio"
         else:
             page.goto((root / "Demo_hors_ligne.html").as_uri())

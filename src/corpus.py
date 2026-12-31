@@ -91,7 +91,7 @@ def counts(y):
     return {name: stats[i] for i, name in enumerate(CLASSES)}
 
 
-def prepare():
+def prepare(*, write_report=True):
     download()
     train, labels, _ = read("train")
     dev, _, _ = read("dev")
@@ -119,7 +119,8 @@ def prepare():
     stats["combined"] = counts([labels[i] for i in keep] + [y for _,y in extra])
     stats["extra"] = len(extra)
     stats["sources"] = FILES
-    save_json(RESULTS/"corpus.json", stats)
+    if write_report:
+        save_json(RESULTS/"corpus.json", stats)
     print("GoEmotions", len(keep), "ajouts", len(extra), stats["combined"], flush=True)
     return keep, extra, challenge
 

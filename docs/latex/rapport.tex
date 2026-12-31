@@ -91,7 +91,7 @@ Un modèle de Deep Learning peut-il reconnaître de façon fiable l'émotion dom
 \item Mettre à disposition une application qui signale ses prédictions incertaines.
 \end{enumerate}
 
-Le modèle principal de la première expérience, appelé \emph{fusion}, associe trois BiLSTM et trois classifieurs construits sur BERT. Il atteint \textbf{63,65\pc{} de F1 macro} sur le test, contre 55,50\pc{} pour la baseline. Nous évaluons ensuite une sixième configuration, la fusion mixte, sur les mêmes textes (section~\ref{sec:mixte}). La figure~\ref{fig:pipeline} résume la démarche.
+Le modèle principal de la première expérience, appelé \emph{fusion}, associe trois BiLSTM et trois classifieurs construits sur BERT. Il atteint \textbf{63,65\pc{} de F1 macro} sur le test, contre 55,50\pc{} pour la baseline. Nous évaluons ensuite une sixième configuration, la fusion mixte, sur les mêmes textes (section~\ref{sec:mixte}). Le profil Récits fait ensuite l'objet d'une évaluation séparée (section~\ref{sec:recits}). La figure~\ref{fig:pipeline} résume la démarche générale.
 
 \begin{figure}[H]\centering
 \begin{tikzpicture}[font=\footnotesize,>=Stealth,node distance=5mm and 7mm,
@@ -421,6 +421,39 @@ Nous évaluons aussi les modèles sur 1\,196 situations de la partition de test 
 \tableau{externe}{F1 en \% sur les situations d'EmpatheticDialogues.}{}
 Ces textes sont nouveaux, mais \textbf{leur source ne l'est pas pour la fusion}, dont l'entraînement comprend 4\,024 situations du même corpus. Le BiLSTM initial n'a vu que GoEmotions. L'écart mesure donc en partie l'adaptation à ce type de texte et ne prouve pas une généralisation à une source inconnue.
 
+\subsection{Reconnaître une émotion dans un récit personnel}\label{sec:recits}
+Une personne peut décrire un événement sans nommer son émotion. Nous avons donc adapté les trois classifieurs contextuels aux situations vécues, puis comparé ce profil \emph{Récits} à la fusion mixte sur deux jeux de textes identiques pour les deux modèles.
+
+\paragraph{Données et protocole.} Dans crowd-enVENT~\cite{crowd}, l'auteur indique lui-même l'émotion ressentie. Nous utilisons la version dont les expressions d'émotion ont été masquées. Nous retirons les marques de masquage, les doublons normalisés et les groupes aux étiquettes contradictoires. Nous conservons les sept classes du projet, en associant \emph{no-emotion} à neutre. Un même auteur ne figure que dans une partition.
+
+\begin{table}[H]\centering\small
+\caption{Répartition de crowd-enVENT après filtrage.}
+\begin{tabular}{lrrrr}
+\toprule Partition & Auteurs & Textes & Peur & Dégoût\\\midrule
+Adaptation & 1\,128 & 2\,264 & 327 & 330\\
+Sélection & 186 & 374 & 53 & 54\\
+Calibration & 177 & 377 & 53 & 54\\
+Test & 373 & 754 & 110 & 110\\
+\bottomrule\end{tabular}\end{table}
+
+Les deux étapes d'apprentissage cumulent 46\,993 textes, dont 2\,314 de peur et 1\,665 de dégoût. BERT reste figé. Avec AdamW, un taux de $6\times10^{-4}$ et des lots de 64, la perte de sélection est minimale aux époques 9, 8 et 11 pour les trois graines. Nous testons cinq poids du profil adapté, de 0 à 1 par pas de 0,25. Le F1 macro de sélection favorise le poids 1. À l'inférence, la moyenne des trois classifieurs adaptés suffit. La température estimée vaut 1,026.
+
+\paragraph{Test indépendant.} ISEAR~\cite{isear} reste entièrement réservé au test. Nous excluons la honte et la culpabilité. Le F1 macro porte sur les cinq classes communes. Prédire neutre ou surprise compte comme une erreur. Les scores se comparent à l'intérieur de chaque corpus.
+
+\begin{table}[H]\centering\small
+\caption{F1 et exactitude en pourcentage sur les récits.}
+\begin{tabular}{llrrrr}
+\toprule Test & Profil & F1 macro & Exactitude & F1 peur & F1 dégoût\\\midrule
+crowd-enVENT & Fusion mixte & 41,85 & 40,32 & 57,89 & 42,58\\
+754 textes & Récits & \textbf{59,08} & 59,15 & 66,67 & 64,04\\\midrule
+ISEAR & Fusion mixte & 55,94 & 46,16 & 71,52 & 50,16\\
+5\,344 textes & Récits & \textbf{69,56} & 64,93 & 77,23 & 66,57\\
+\bottomrule\end{tabular}\end{table}
+
+Sur crowd-enVENT, le gain atteint \textbf{17,23 points} de F1 macro. Sur 2\,000 tirages appariés avec remise des auteurs et de tous leurs récits, l'intervalle à 95\pc{} va de $+13{,}37$ à $+21{,}67$ points. Le gain sur ISEAR atteint 13,63 points. Ces résultats concernent des récits. La fusion mixte reste le choix par défaut pour les commentaires.
+
+\paragraph{Incertitude.} Aucun seuil testé ne satisfait les deux critères sur la calibration, à savoir 100 réponses au minimum et une borne inférieure de Wilson à 95\pc{} d'au moins 80\pc{} d'exactitude. L'interface signale donc chaque réponse de ce profil comme incertaine. Sur le test crowd-enVENT, la liste d'hypothèses contient en moyenne 2,79 émotions et inclut la référence dans 88,86\pc{} des cas.
+
 \subsection{Limites et biais}
 La limite principale vient, selon nous, de la \textbf{définition de la tâche} plus que de l'architecture.
 
@@ -428,7 +461,7 @@ La limite principale vient, selon nous, de la \textbf{définition de la tâche} 
 
 \paragraph{Évaluation.}
 \begin{itemize}
-\item Le test ne contient que 80 exemples de peur et 76 de dégoût. L'intervalle du F1 du dégoût est donc large (tableau~\ref{tab:fusion}).
+\item Le test GoEmotions ne contient que 80 exemples de peur et 76 de dégoût. L'intervalle du F1 du dégoût est donc large (tableau~\ref{tab:fusion}).
 \item Les résultats des trois modèles de référence sur le test étaient connus avant la conception de la fusion. Ses réglages viennent de la validation, mais le choix de cibler les classes rares a pu en être influencé.
 \item Le bootstrap mesure la variabilité des textes de test, et non celle d'un nouvel entraînement. Une même graine ne donne pas exactement les mêmes poids sur deux machines.
 \end{itemize}
@@ -469,7 +502,7 @@ La démonstration est une application web \textbf{Gradio}. Elle charge les poids
 \includegraphics[width=.49\textwidth]{app_incertain.png}
 \caption{Application : prédiction nette à gauche, prédiction signalée comme incertaine à droite.}\label{fig:app}\end{figure}
 
-L'utilisateur peut comparer les six configurations sur un même texte. Le panneau d'influence retire chaque mot séparément parmi les douze premiers et affiche les six plus fortes variations du score initial. Le retrait change aussi la grammaire et le contexte. Cette expérience ne permet donc pas d'attribuer une cause à la décision. Le panneau de fiabilité réunit les mesures par émotion, la matrice de confusion et un curseur qui simule un seuil sur les prédictions enregistrées.
+L'utilisateur peut comparer les sept configurations sur un même texte. Le panneau d'influence retire chaque mot séparément parmi les douze premiers et affiche les six plus fortes variations du score initial. Le retrait change aussi la grammaire et le contexte. Cette expérience ne permet donc pas d'attribuer une cause à la décision. Le panneau de fiabilité réunit les mesures par émotion, la matrice de confusion et un curseur qui simule un seuil sur les prédictions enregistrées.
 
 \subsection{Choix techniques}
 \begin{itemize}
@@ -478,13 +511,14 @@ L'utilisateur peut comparer les six configurations sur un même texte. Le pannea
 \item \textbf{Poids légers} : le dépôt contient uniquement les couches ajustées de BERT (31~Mo). Une commande les réunit avec le modèle public.
 \item \textbf{Contrôle des entrées} : les textes vides, de plus de 1\,000 caractères, sans lettre latine ou contenant des caractères de contrôle sont refusés avec un message explicite.
 \item \textbf{Journalisation} : chaque requête enregistre la date, le modèle, la durée et l'émotion prédite. Le texte saisi n'est jamais conservé.
-\item \textbf{Docker} : une image contient l'application et les six configurations, avec un utilisateur sans privilèges.
+\item \textbf{Docker} : une image contient l'application et les sept configurations, avec un utilisateur sans privilèges.
 \item \textbf{Version hors ligne} : une page HTML autonome exécute la baseline dans le navigateur.
 \end{itemize}
 
 \subsection{Lancement}
-Après installation des dépendances, une seule commande suffit :
+Après installation des dépendances, restaurer BERT une fois pour activer les sept configurations, puis lancer l'application.
 \begin{lstlisting}
+python -m src.restore_bert
 python app.py                  # ou : docker compose up --build
 \end{lstlisting}
 L'interface est alors disponible à l'adresse \texttt{http://localhost:7860}. Les tests automatiques vérifient les données, les modèles et l'application. Sept d'entre eux envoient de vraies requêtes à l'API ou contrôlent le journal.
@@ -511,7 +545,7 @@ Les deux fusions atteignent le même F1 macro à deux décimales. La fusion mixt
 
 La fiabilité dépend aussi de la capacité du système à signaler ses doutes. Pour la fusion arithmétique, au seuil de 70\pc{} de confiance, 85,82\pc{} des prédictions sont correctes, mais ce seuil ne couvre que la moitié des textes. L'outil convient donc mieux à une aide au tri qu'à une décision automatique.
 
-Ce projet nous laisse trois enseignements. Ajouter des données d'une autre source n'a pas suffi à améliorer les modèles. Combiner des modèles aux erreurs différentes a été plus efficace. Enfin, une métrique moyenne ne suffit pas : seuls les résultats par classe et leurs intervalles montrent ce que le modèle sait vraiment faire. La suite la plus utile serait d'enrichir le test en émotions rares et d'accepter plusieurs émotions par message.
+Sur les récits d'ISEAR, l'adaptation à crowd-enVENT fait passer le F1 du dégoût de 50,16 à 66,57\pc{}. L'intérêt de données supplémentaires dépend donc du type de texte visé. Sur les commentaires, la combinaison de modèles aux erreurs différentes reste utile. Les scores par classe et leurs intervalles précisent les limites de ces gains. La suite la plus utile serait d'enrichir le test en émotions rares et d'accepter plusieurs émotions par message.
 
 % ===========================================================================
 \newpage
@@ -539,7 +573,7 @@ Les trois membres & Commun & Rédaction de la partie du rapport liée à son lot
 4 janvier & Dépôt et soutenance & Projet final\\
 \bottomrule\end{tabular}\end{table}
 
-\paragraph{Évolutions par rapport à la fiche.} BERT était prévu comme modèle principal. Il est resté un modèle de référence, dont seul le dernier bloc a été ajusté faute de GPU, et la fusion est devenue le modèle principal. Les corpus MELD et EmpatheticDialogues, la calibration et le test secondaire ont été ajoutés en cours de projet.
+\paragraph{Évolutions par rapport à la fiche.} BERT était prévu comme modèle principal. Il est resté un modèle de référence, dont seul le dernier bloc a été ajusté faute de GPU, et la fusion est devenue le modèle principal. Les corpus MELD, EmpatheticDialogues, crowd-enVENT et ISEAR, la calibration et les tests externes ont été ajoutés en cours de projet.
 
 \section{Déclaration d'usage des outils d'IA générative}
 Conformément à l'énoncé, nous déclarons avoir utilisé \textbf{ChatGPT} et \textbf{Claude} comme outils d'assistance pendant ce projet, pour les tâches suivantes :
@@ -568,20 +602,24 @@ Dépôt Git : \url{https://github.com/Houssam265/Emotions-Detection}. Python 3.1
 \begin{lstlisting}
 pip install -r requirements.txt               # dépendances
 python -m src.restore_bert                    # restaurer BERT
+python -m src.train_stories --verify          # vérifier les deux tests de récits
 python -m unittest discover -s tests -v       # tests automatiques
 python -m src.run --mode last --ablation      # modèles de référence
-python -m src.run --robust                    # ensembles et fusion
+python -m src.run --robust                    # ensembles, fusions et adaptation
 python -m src.curves bilstm bert words context  # courbes
 python docs/latex/generer.py                  # figures et tableaux
 \end{lstlisting}
 Les données sont téléchargées à la première utilisation. Les poids sont fournis dans \texttt{models/} et leurs empreintes dans \texttt{results/poids\_sha256.json}. L'option \texttt{-{}-restart} de \texttt{src.run} réentraîne les modèles de référence déjà présents.
 
+\clearpage
 \renewcommand{\refname}{Références bibliographiques}
 \begin{thebibliography}{99}\small
 \bibitem{ekman} P. Ekman. An argument for basic emotions. \emph{Cognition and Emotion}, 6(3--4), 1992.
 \bibitem{goemotions} D. Demszky, D. Movshovitz-Attias, J. Ko, A. Cowen, G. Nemade, S. Ravi. GoEmotions: A Dataset of Fine-Grained Emotions. \emph{ACL}, 2020. \url{https://aclanthology.org/2020.acl-main.372/}
 \bibitem{meld} S. Poria et al. MELD: A Multimodal Multi-Party Dataset for Emotion Recognition in Conversations. \emph{ACL}, 2019. \url{https://aclanthology.org/P19-1050/}
 \bibitem{empathetic} H. Rashkin, E. M. Smith, M. Li, Y.-L. Boureau. Towards Empathetic Open-domain Conversation Models: a New Benchmark and Dataset. \emph{ACL}, 2019. \url{https://aclanthology.org/P19-1534/}
+\bibitem{crowd} E. Troiano, L. Oberländer, R. Klinger. Dimensional Modeling of Emotions in Text with Appraisal Theories: Corpus Creation, Annotation Reliability, and Prediction. \emph{Computational Linguistics}, 49(1), 2023. Corpus crowd-enVENT, CC BY 4.0. \url{https://www.romanklinger.de/data-sets/}
+\bibitem{isear} K. R. Scherer, H. G. Wallbott. Evidence for universality and cultural variation of differential emotion response patterning. \emph{Journal of Personality and Social Psychology}, 66(2), 1994. Données ISEAR diffusées par JULIELab. \url{https://github.com/JULIELab/ISEAR}
 \bibitem{glove} J. Pennington, R. Socher, C. Manning. GloVe: Global Vectors for Word Representation. \emph{EMNLP}, 2014. \url{https://aclanthology.org/D14-1162/}
 \bibitem{lstm} S. Hochreiter, J. Schmidhuber. Long Short-Term Memory. \emph{Neural Computation}, 9(8), 1997.
 \bibitem{bert} J. Devlin, M.-W. Chang, K. Lee, K. Toutanova. BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding. \emph{NAACL}, 2019. \url{https://aclanthology.org/N19-1423/}

@@ -72,6 +72,13 @@ def pool(words, context, config):
     return values / values.sum(axis=-1, keepdims=True)
 
 
+def story_mix(general, adapted, ratio):
+    """Mélange linéaire des scores généralistes et des têtes adaptées aux récits."""
+    if not 0 <= ratio <= 1:
+        raise ValueError("Poids de mélange hors limites.")
+    return general*(1-ratio) + adapted*ratio
+
+
 def context_model():
     """Les onze premiers blocs doivent provenir de la révision d'origine."""
     from .bert import REVISION, pretrained
@@ -90,41 +97,65 @@ class Ensemble:
     """Fusion des probabilités avant calibration, pour une phrase ou un lot."""
     def __init__(self, config, encoder=None, tokenizer=None):
         self.config = config
-        self.words = [load_member(BUNDLE/f"words_{seed}.pt") for seed in config["seeds"]]
-        self.lexicon = self.words[0][1]
+        self.only_stories = config.get("story_ratio") == 1.
+        self.words = [] if self.only_stories else [
+            load_member(BUNDLE/f"words_{seed}.pt") for seed in config["seeds"]]
+        self.lexicon = self.words[0][1] if self.words else {}
         if any(vocab != self.lexicon for _,vocab in self.words):
             raise ValueError("Les vocabulaires des modèles divergent.")
         self.context = []
+        self.stories = []
         if config["context_ratio"]:
             if encoder is None or tokenizer is None:
                 raise ValueError("Restaurer BERT avec python -m src.restore_bert.")
-            self.context = [load_member(BUNDLE/f"context_{seed}.pt")[0] for seed in config["seeds"]]
+            if not self.only_stories:
+                self.context = [load_member(BUNDLE/f"context_{seed}.pt")[0] for seed in config["seeds"]]
             self.encoder = encoder.bert
             self.tokenizer = tokenizer
+            if "story_ratio" in config:
+                self.stories = [load_member(BUNDLE/f"stories_{s}.pt")[0] for s in config["seeds"]]
 
     @torch.inference_mode()
-    def branches(self, texts):
-        ids = Words([normalize(t) for t in texts], self.lexicon).data
-        words = torch.stack([m(ids).softmax(-1) for m,_ in self.words]).mean(0).numpy()
+    def components(self, texts):
+        words = None
+        if self.words:
+            ids = Words([normalize(t) for t in texts], self.lexicon).data
+            words = torch.stack([m(ids).softmax(-1) for m,_ in self.words]).mean(0).numpy()
         context = None
-        if self.context:
+        adapted = None
+        if self.context or self.stories:
             from .bert import LIMIT
             encoded = self.tokenizer(texts, padding=True, truncation=True, max_length=LIMIT,
                                      return_tensors="pt")
             # Même précision que le cache. Les blocs déjà ajustés ne sont pas utilisés.
             h = self.encoder(**encoded, output_hidden_states=True).hidden_states[11].half().float()
             mask = encoded.attention_mask
-            context = torch.stack([m(h, mask).softmax(-1) for m in self.context]).mean(0).numpy()
-        return words, context
+            if self.context:
+                context = torch.stack([m(h, mask).softmax(-1) for m in self.context]).mean(0).numpy()
+            if self.stories:
+                adapted = torch.stack([m(h, mask).softmax(-1) for m in self.stories]).mean(0).numpy()
+        return words, context, adapted
+
+    def branches(self, texts):
+        return self.components(texts)[:2]
+
+    def probabilities(self, texts):
+        words, context, adapted = self.components(texts)
+        if self.only_stories:
+            return scale(adapted, self.config["temperature"])
+        raw = pool(words, context, self.config)
+        if adapted is not None:
+            raw = story_mix(raw, adapted, self.config["story_ratio"])
+        return scale(raw, self.config["temperature"])
 
     def classify(self, text):
         """Renvoie les probabilités, un message et un indicateur d'incertitude."""
         seq = tokens(normalize(text), limit=None)
         notes = []
-        if len(seq) > MAX_LEN:
+        if self.words and len(seq) > MAX_LEN:
             notes.append(f"Le BiLSTM lit les {MAX_LEN} premiers jetons.")
-        known = sum(w in self.lexicon for w in seq[:MAX_LEN] if w.isalpha())
-        if self.context:
+        known = self.only_stories or any(w in self.lexicon for w in seq[:MAX_LEN] if w.isalpha())
+        if self.context or self.stories:
             from .bert import LIMIT
             if len(self.tokenizer(text, verbose=False)["input_ids"]) > LIMIT:
                 notes.append(f"BERT lit au maximum {LIMIT} jetons, marqueurs compris.")
@@ -132,9 +163,10 @@ class Ensemble:
             if not self.context:
                 raise ValueError("Aucun mot reconnu. Essayez une phrase en anglais.")
             notes.append("Aucun mot connu du BiLSTM. Interprétation incertaine.")
-        words, context = self.branches([text])
-        p = scale(pool(words, context, self.config), self.config["temperature"])[0]
+        p = self.probabilities([text])[0]
         uncertain = not known or bool(p.max() < self.config["threshold"])
-        if uncertain and known:
+        if self.config["threshold"] > 1:
+            notes.append("Le seuil de fiabilité n’a pas pu être établi. Vérifiez les deux hypothèses.")
+        elif uncertain and known:
             notes.append("Prédiction incertaine. Ajoutez du contexte si possible.")
         return p, " ".join(notes), uncertain

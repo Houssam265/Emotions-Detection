@@ -14,5 +14,8 @@
   "models/robust/context_42.pt": "e6a3b435a59882651a71c26a013a09757001f7dc172c725ebe43c150554e1d85",
   "models/robust/words_137.pt": "cb765982912f49c6533953314999dba7eb971c4e341e63806d6ce765ee8867df",
   "models/robust/words_2026.pt": "f0c54c5d7e4a8d0fb55d0720b61646eb3569a35fbafa5f3320152d6117ac9fa9",
-  "models/robust/words_42.pt": "ae0c3460430e180b97e6037887977ae1cf69b7ee13c1533c3cbfe175b665378b"
+  "models/robust/words_42.pt": "ae0c3460430e180b97e6037887977ae1cf69b7ee13c1533c3cbfe175b665378b",
+  "models/robust/stories_42.pt": "90d88a6d6e5ec4d28069e8e9ef242da66a77da7f9c2d875becd600b064b9bdde",
+  "models/robust/stories_137.pt": "b28d0d8bbc14ecc29f218d45189ea91a29c29f634cd0c22e60452c9dcea050a2",
+  "models/robust/stories_2026.pt": "98312218aaa2d9b8f6a435cba64050d1a4e9529621490b03f899745b81da1a02"
 }

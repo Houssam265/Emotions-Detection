@@ -21,7 +21,28 @@ SAMPLES = [
     "Wow, I never expected that!",
     "That smell is disgusting.",
     "The meeting starts at noon.",
+    "I found a worm in my salad.",
 ]
+
+
+def transfer_html(domain):
+    rows = []
+    for key, title in (("crowd", "crowd-enVENT"), ("isear", "ISEAR")):
+        test = domain[key]
+        before, after = test["reference"], test["stories"]
+        n = f"{sum(test['support'].values()):,}".replace(",", " ")
+        rows.append(f"""<tr><th>{title}</th><td>{n}</td><td>{len(after['f1'])}</td>
+        <td>{percent(before['f1_macro'])}</td><td>{percent(after['f1_macro'])}</td></tr>""")
+    low, high = domain["crowd"]["paired_delta_ci"]
+    interval = f"{100*low:+.1f} à {100*high:+.1f}".replace(".", ",")
+    return f"""<div class="metrics"><h3>Que change l’adaptation aux récits ?</h3>
+    <p>F1 macro des deux profils sur les mêmes textes de chaque ligne.</p>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Test</th><th>Textes</th>
+    <th>Classes</th><th>Fusion mixte</th><th>Récits</th></tr></thead>
+    <tbody>{''.join(rows)}</tbody></table></div>
+    <p>Sur crowd-enVENT, l’intervalle à 95 % de l’écart va de {interval} points
+    (2 000 tirages par auteur). ISEAR est entièrement réservé au test. Les réponses
+    « Neutre » et « Surprise » y comptent comme des erreurs.</p></div>"""
 
 
 def metrics_html(name):
@@ -32,7 +53,11 @@ def metrics_html(name):
         return "<p>Mesures indisponibles pour ce modèle.</p>"
     metrics = json.loads(path.read_text(encoding="utf8"))
     enriched = name in ("robust", "fusion", "logpool")
-    if enriched:
+    domain = None
+    if name == "stories":
+        domain = json.loads((RESULTS/"stories_evaluation.json").read_text(encoding="utf8"))
+        counts = domain["combined"]
+    elif enriched:
         counts = json.loads((RESULTS/"corpus.json").read_text(encoding="utf8"))["combined"]
     else:
         counts = json.loads((RESULTS/"data.json").read_text(encoding="utf8"))["train"]["counts"]
@@ -54,25 +79,36 @@ def metrics_html(name):
         <td>{percent(r['precision'])}</td><td>{percent(r['recall'])}</td>
         <td>{percent(r['f1-score'])}</td>{interval}</tr>""")
     origin = "GoEmotions, MELD et EmpatheticDialogues" if enriched else "GoEmotions"
+    test = "4 968 commentaires GoEmotions"
+    warning = "Les scores de peur et de dégoût sont moins précis, car le test contient peu d’exemples de ces classes."
     calibration = ""
     reliability = RESULTS / "reliability.json"
-    if enriched and reliability.exists():
+    quality = None
+    if domain:
+        origin = "GoEmotions, MELD et EmpatheticDialogues, puis adaptation sur crowd-enVENT"
+        test = f"{domain['splits']['test']['n']} récits de crowd-enVENT provenant d’autres auteurs"
+        warning = "Les effectifs d’entraînement cumulent les deux étapes."
+        quality = domain["crowd"]["quality"]["selective"]
+    elif enriched and reliability.exists():
         quality = json.loads(reliability.read_text(encoding="utf8"))[name]["after"]["selective"]
+    if quality:
         if quality["n"]:
             calibration = f"""<p>Au seuil de {percent(quality['threshold'])} de confiance,
             {percent(quality['coverage'])} des textes du test sont retenus.
             Sur ces {quality['n']} textes, {percent(quality['accuracy'])} des prédictions sont correctes.
             Les scores du tableau incluent aussi les cas incertains.</p>"""
+        elif quality["threshold"] > 1:
+            calibration = "<p>Aucun seuil n’a satisfait le critère de fiabilité sur la calibration. Toutes les prédictions sont signalées comme incertaines.</p>"
     return f"""<div class="metrics by-class">
-    <p>Entraînement sur {origin}. Test sur 4 968 commentaires GoEmotions.</p>
+    <p>Entraînement sur {origin}. Test sur {test}.</p>
     <p><strong>F1 macro {percent(metrics['f1_macro'])} · Exactitude {percent(metrics['accuracy'])}</strong></p>
     <p class="scroll-help">Faites défiler le tableau vers la droite pour voir les scores.</p>
     <div class="scroll" tabindex="0" role="region" aria-label="Scores par émotion"><table><thead><tr><th>Émotion</th><th>Entraînement</th><th>Test</th>
     <th>Précision</th><th>Rappel</th><th>F1</th>{column}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>
     {calibration}<p>La précision indique la part des prédictions correctes pour une émotion.
-    Le rappel mesure la part des exemples retrouvés. Les scores de peur et de dégoût
-    sont moins précis, car le test contient peu d’exemples de ces classes.</p>
-    {"<p>Les intervalles de confiance (IC) estiment la variabilité du F1 sur 2 000 tirages avec remise des textes de test.</p>" if limits else ""}</div>"""
+    Le rappel mesure la part des exemples retrouvés. {warning}</p>
+    {"<p>Les intervalles de confiance (IC) estiment la variabilité du F1 sur 2 000 tirages avec remise des textes de test.</p>" if limits else ""}</div>
+    {transfer_html(domain) if domain else ""}"""
 
 
 def result_html(scores=None, note="", model=None, uncertain=False):
@@ -83,14 +119,14 @@ def result_html(scores=None, note="", model=None, uncertain=False):
     if scores:
         if uncertain:
             detail = f'<div class="caution">Autre possibilité · {order[1]} ({percent(scores[order[1]])})</div>'
-        if model in ("fusion", "logpool"):
+        if model in ("fusion", "logpool", "stories"):
             note = note or "Probabilités calibrées sur une partie de la validation."
         elif model == "robust":
             note = note or ("Température ajustée sur une partie de la validation, "
                             "sans amélioration de l’ECE sur le test pour ce modèle.")
         else:
             note = " ".join([note,"Scores du modèle sans calibration."]).strip()
-        if top in ("Peur", "Dégoût"):
+        if model != "stories" and top in ("Peur", "Dégoût"):
             note += " Cette émotion est peu représentée dans le test."
     rows = ""
     for label in order:

@@ -61,8 +61,9 @@ def compare_html(text):
         flag = " · incertain" if uncertain else ""
         rows.append(f"""<tr><th>{NAMES[name]}</th><td>{first}{flag}</td>
         <td>{percent(scores[first])}</td><td>{second} · {percent(scores[second])}</td></tr>""")
+    guide = " Récits est adapté aux situations vécues. Les autres modèles ciblent les commentaires." if "stories" in comparisons else ""
     return f"""<div class="metrics view-extra"><h3>Un message, plusieurs lectures</h3>
-    <p>Chaque modèle attribue ses propres scores. Un score plus élevé ne suffit pas à départager deux modèles.</p>
+    <p>Chaque modèle attribue ses propres scores. Un score plus élevé ne suffit pas à départager deux modèles.{guide}</p>
     <div class="scroll" tabindex="0"><table><thead><tr><th>Modèle</th><th>Prédiction</th>
     <th>Score</th><th>Alternative</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div></div>"""
 
@@ -91,9 +92,14 @@ def report(name):
 
 def prediction_set(scores, name):
     """Restituer les seuils sur les probabilités brutes comme dans src.coverage."""
-    if not scores or not (RESULTS/"coverage.json").is_file():
+    if not scores:
         return ""
-    row = report("coverage")["models"].get(name)
+    if name == "stories":
+        row = report("stories_evaluation")["prediction_sets"]
+    elif (RESULTS/"coverage.json").is_file():
+        row = report("coverage")["models"].get(name)
+    else:
+        return ""
     if not row:
         return ""
     raw = {k: scores[k] ** row["temperature"] for k in FR}
@@ -127,7 +133,7 @@ def matrix_html(name):
     <p>Erreur la plus fréquente · Sur {sum(cm[i])} textes annotés « {FR[i]} », {count} sont classés « {FR[j]} ».</p></div>"""
 
 
-@lru_cache(maxsize=6)
+@lru_cache(maxsize=7)
 def recorded(name):
     if name not in NAMES:
         raise ValueError("Modèle inconnu.")

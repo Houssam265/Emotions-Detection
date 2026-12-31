@@ -24,6 +24,7 @@ def main():
         run("src.train_robust", "words")
         run("src.train_robust", "context")
         run("src.finalize")
+        run("src.train_stories")
         run("unittest","discover","-s","tests","-v")
         return
     for key,weight in [("baseline","baseline.joblib"),("bilstm","bilstm.pt"),("bert","bert/model.safetensors")]:

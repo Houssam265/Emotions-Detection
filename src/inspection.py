@@ -28,11 +28,8 @@ def influence(text, name):
         raise ValueError("Il faut au moins deux mots pour étudier leur influence.")
     selected = words[:MAX_WORDS]
     variants = [" ".join((text[:m.start()] + text[m.end():]).split()) for m in selected]
-    if name in ("logpool", "fusion", "robust"):
-        from .robust import scale, pool
-        model = load(name)
-        words_p, context = model.branches(variants)
-        scores = scale(pool(words_p, context, model.config), model.config["temperature"])
+    if name in ("logpool", "fusion", "robust", "stories"):
+        scores = load(name).probabilities(variants)
         after = scores[:, FR.index(label)]
     else:
         after = []

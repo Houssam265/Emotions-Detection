@@ -6,7 +6,7 @@ from .data import CLASSES, FR, MODELS, RESULTS
 
 NAMES = {"logpool": "Fusion · mixte", "fusion": "Fusion · BiLSTM et BERT", "robust": "BiLSTM · ensemble léger",
          "baseline": "TF-IDF + régression logistique", "bilstm": "BiLSTM + GloVe",
-         "bert": "BERT-base-cased"}
+         "bert": "BERT-base-cased", "stories": "Récits · situations vécues"}
 PROFILES = MODELS / "robust" / "config.json"
 LIMIT_CHARS = 1000
 
@@ -24,6 +24,11 @@ def available():
             if all((PROFILES.parent / f"{kind}_{s}.pt").is_file()
                    for kind in kinds for s in cfg["seeds"]):
                 options.insert(0,key)
+        if ("logpool" in options and (RESULTS / "stories.json").is_file()
+                and (RESULTS / "stories_evaluation.json").is_file()
+                and all((PROFILES.parent / f"stories_{s}.pt").is_file()
+                        for s in profiles["logpool"]["seeds"])):
+            options.insert(1, "stories")
     return options
 
 
@@ -31,7 +36,8 @@ def recommended():
     def key(name):
         path = RESULTS / f"{name}.json"
         return json.loads(path.read_text(encoding="utf8"))["config"]["dev_f1"] if path.exists() else 0.
-    return max(available(), key=key, default=None)
+    # Le F1 du profil Récits porte sur une validation différente.
+    return max((m for m in available() if m != "stories"), key=key, default=None)
 
 
 def clean(text):
@@ -47,7 +53,7 @@ def clean(text):
     return text
 
 
-@lru_cache(maxsize=6)
+@lru_cache(maxsize=7)
 def load(name):
     if name not in available():
         raise ValueError("Poids indisponibles pour ce modèle.")
@@ -56,9 +62,12 @@ def load(name):
         return joblib.load(MODELS / "baseline.joblib")
     import torch
     torch.set_num_threads(min(torch.get_num_threads(), 4))
-    if name in ("fusion","robust","logpool"):
+    if name in ("fusion","robust","logpool","stories"):
         from .robust import Ensemble, context_model
-        config = json.loads(PROFILES.read_text(encoding="utf8"))[name]
+        if name == "stories":
+            config = json.loads((RESULTS/"stories.json").read_text(encoding="utf8"))["config"]
+        else:
+            config = json.loads(PROFILES.read_text(encoding="utf8"))[name]
         return Ensemble(config, *(context_model() if config["context_ratio"] else ()))
     if name == "bilstm":
         from .bilstm import load as load_bilstm
@@ -76,8 +85,10 @@ def classify(text, name):
     text = clean(text)
     loaded = load(name)
     note, uncertain = "", False
-    if name in ("fusion","robust","logpool"):
+    if name in ("fusion","robust","logpool","stories"):
         p, note, uncertain = loaded.classify(text)
+        if name == "stories":
+            note = ("Profil pour récits personnels, calibré sur crowd-enVENT. " + note).strip()
     elif name == "baseline":
         vector = loaded[0].transform([text])
         if vector.nnz == 0:
